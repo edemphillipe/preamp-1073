@@ -48,7 +48,12 @@ private:
 
     PresetManager& presets;
     juce::ComboBox box;
-    juce::TextButton prev { "<" }, next { ">" }, save { "SALVAR" }, del { "APAGAR" };
+    juce::TextButton prev { "<" }, next { ">" }, save { "SALVAR" }, del { "APAGAR" }, size { "TAM" };
+
+public:
+    std::function<void (float)> onScaleChosen;   // window size chosen in the TAM menu
+
+private:
     juce::StringArray userNames;
     juce::String shownName;
     std::unique_ptr<juce::AlertWindow> dialog;
@@ -66,6 +71,8 @@ public:
     ~Panel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    PresetBar& getPresetBar() { return presetBar; }
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -96,6 +103,9 @@ public:
     explicit Ruby73Editor (Ruby73Processor&);
     void resized() override;
 
+    static constexpr float defaultScale = 0.72f, minScale = 0.5f, maxScale = 1.6f;
+
 private:
+    Ruby73Processor& proc;
     Panel panel;
 };

@@ -116,7 +116,7 @@ void LevelMeter::paint (Graphics& g)
 //==============================================================================
 PresetBar::PresetBar (PresetManager& pm) : presets (pm)
 {
-    for (auto* b : { &prev, &next, &save, &del })
+    for (auto* b : { &prev, &next, &save, &del, &size })
     {
         b->getProperties().set ("style", "flat");
         addAndMakeVisible (*b);
@@ -138,6 +138,20 @@ PresetBar::PresetBar (PresetManager& pm) : presets (pm)
     next.onClick = [this] { step (1); };
     save.onClick = [this] { askSave(); };
     del.onClick = [this] { askDelete(); };
+    size.setTooltip ("Tamanho da janela do plugin");
+    size.onClick = [this]
+    {
+        PopupMenu m;
+        const std::pair<const char*, float> sizes[] = { { "Pequeno", 0.55f }, { "Medio", 0.72f }, { "Grande", 0.9f }, { "Muito grande", 1.15f } };
+        int id = 1;
+        for (auto& [name, scale] : sizes)
+            m.addItem (id++, name);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&size), [this, sizes] (int result)
+        {
+            if (result > 0 && onScaleChosen)
+                onScaleChosen (sizes[result - 1].second);
+        });
+    };
 
     refreshList();
     startTimerHz (4);
@@ -146,6 +160,8 @@ PresetBar::PresetBar (PresetManager& pm) : presets (pm)
 void PresetBar::resized()
 {
     auto r = getLocalBounds();
+    size.setBounds (r.removeFromRight (36));
+    r.removeFromRight (3);
     del.setBounds (r.removeFromRight (54));
     r.removeFromRight (3);
     save.setBounds (r.removeFromRight (54));
@@ -581,19 +597,29 @@ void Panel::paint (Graphics& g)
 }
 
 //==============================================================================
-Ruby73Editor::Ruby73Editor (Ruby73Processor& p) : AudioProcessorEditor (p), panel (p)
+Ruby73Editor::Ruby73Editor (Ruby73Processor& p) : AudioProcessorEditor (p), proc (p), panel (p)
 {
     addAndMakeVisible (panel);
     setResizable (true, true);
-    setResizeLimits ((int) (Panel::baseWidth * 0.6), (int) (Panel::baseHeight * 0.6),
-                     Panel::baseWidth * 2, Panel::baseHeight * 2);
+    setResizeLimits ((int) (Panel::baseWidth * minScale), (int) (Panel::baseHeight * minScale),
+                     (int) (Panel::baseWidth * maxScale), (int) (Panel::baseHeight * maxScale));
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) Panel::baseWidth / (double) Panel::baseHeight);
-    setSize ((int) (Panel::baseWidth * 0.9), (int) (Panel::baseHeight * 0.9));
+
+    // last chosen size is remembered with the plug-in state
+    const float saved = (float) (double) proc.apvts.state.getProperty ("uiScale", defaultScale);
+    const float scale = jlimit (minScale, maxScale, saved);
+    setSize (roundToInt (Panel::baseWidth * scale), roundToInt (Panel::baseHeight * scale));
+
+    panel.getPresetBar().onScaleChosen = [this] (float s)
+    {
+        setSize (roundToInt (Panel::baseWidth * s), roundToInt (Panel::baseHeight * s));
+    };
 }
 
 void Ruby73Editor::resized()
 {
     const float scale = (float) getWidth() / (float) Panel::baseWidth;
     panel.setTransform (AffineTransform::scale (scale));
+    proc.apvts.state.setProperty ("uiScale", scale, nullptr);
 }

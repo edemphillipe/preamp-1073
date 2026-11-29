@@ -24,6 +24,8 @@ Também sai em VST3, caso use outra DAW.
 | **IMP LO/HI** | Impedância de entrada: apagado = 300 Ω (mais encorpado), aceso = 1200 Ω (mais aberto). |
 | **LEVEL** | Medidor de saída (L/R). |
 
+Tamanho da janela: botão **TAM** na barra de cima (Pequeno, Médio, Grande, Muito grande) ou arraste o canto inferior direito. O tamanho fica salvo.
+
 Dicas: duplo clique num knob de EQ ou no OUTPUT volta para 0 dB. Arraste para cima/baixo para girar.
 
 ### Como o som é modelado
