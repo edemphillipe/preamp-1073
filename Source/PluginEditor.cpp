@@ -4,22 +4,25 @@ using namespace juce;
 
 namespace Layout
 {
-    // all in base panel coordinates (360 x 820)
-    constexpr float cx = 180.0f;
+    // all in base panel coordinates (460 x 940): dark EQ module on the left,
+    // silver strip with impedance switch, output fader and VU on the right
+    const Rectangle<float> module { 16.0f, 48.0f, 238.0f, 888.0f };
+    const Rectangle<float> strip  { 256.0f, 48.0f, 188.0f, 888.0f };
+    constexpr float cx = 135.0f;
 
-    const Point<float> gain     { cx, 172.0f };   constexpr float gainD = 112.0f;
-    constexpr float buttonsY = 302.0f;
-    const Point<float> phase    {  85.0f, buttonsY };
-    const Point<float> imp      { cx,     buttonsY };
-    const Point<float> eqIn     { 275.0f, buttonsY };
-    const Point<float> high     { cx, 398.0f };   constexpr float highD = 58.0f;
-    const Point<float> mid      { cx, 528.0f };   constexpr float ringD = 106.0f, innerD = 56.0f;
-    const Point<float> low      { cx, 662.0f };
-    const Point<float> hpf      {  78.0f, 762.0f }; constexpr float smallD = 48.0f;
-    const Point<float> trim     { 282.0f, 762.0f };
-    const Rectangle<float> meter { 126.0f, 736.0f, 108.0f, 56.0f };
+    const Point<float> gain  { cx, 175.0f };   constexpr float gainD = 112.0f;
+    const Point<float> high  { cx, 318.0f };   constexpr float highD = 70.0f;
+    const Point<float> mid   { cx, 462.0f };   constexpr float ringD = 104.0f, innerD = 60.0f;
+    const Point<float> low   { cx, 612.0f };
+    const Point<float> hpf   { cx, 758.0f };   constexpr float hpfD = 84.0f;
+    const Point<float> eqIn  { 98.0f, 862.0f };
+    const Point<float> phase { 172.0f, 862.0f };
 
-    constexpr double gainSpan = 300.0, eqGainSpan = 280.0, ringSpan = 240.0, hpfSpan = 240.0, trimSpan = 280.0;
+    const Point<float> imp   { 350.0f, 98.0f };
+    const Rectangle<float> fader { 318.0f, 170.0f, 64.0f, 560.0f };
+    const Rectangle<float> meter { 290.0f, 790.0f, 120.0f, 74.0f };
+
+    constexpr double gainSpan = 300.0, eqGainSpan = 280.0, ringSpan = 240.0, hpfSpan = 200.0;
 }
 
 static Rectangle<int> square (Point<float> c, float d)
@@ -265,20 +268,23 @@ Panel::Panel (Ruby73Processor& p) : proc (p), meter (p), presetBar (p.presets)
     addAndMakeVisible (presetBar);
     setLookAndFeel (&lnf);
 
-    setupSlider (gain, "red", Layout::gainSpan);
-    setupSlider (highGain, "blue", Layout::eqGainSpan);
-    setupSlider (midFreq, "ring", Layout::ringSpan);
-    setupSlider (midGain, "blue", Layout::eqGainSpan);
-    setupSlider (lowFreq, "ring", Layout::ringSpan);
-    setupSlider (lowGain, "blue", Layout::eqGainSpan);
-    setupSlider (hpf, "grey", Layout::hpfSpan);
-    setupSlider (trim, "grey", Layout::trimSpan);
+    setupSlider (gain, "chicken", Layout::gainSpan);
+    setupSlider (highGain, "silver", Layout::eqGainSpan);
+    setupSlider (midFreq, "cream", Layout::ringSpan);
+    setupSlider (midGain, "silver", Layout::eqGainSpan);
+    setupSlider (lowFreq, "cream", Layout::ringSpan);
+    setupSlider (lowGain, "silver", Layout::eqGainSpan);
+    setupSlider (hpf, "navy", Layout::hpfSpan);
+
+    trim.setSliderSnapsToMousePosition (false);
+    trim.setPopupDisplayEnabled (true, true, this);
+    addAndMakeVisible (trim);
 
     // stepped switches move one position per small drag
     for (auto* s : { &gain, &midFreq, &lowFreq, &hpf })
         s->setMouseDragSensitivity (180);
 
-    for (auto* s : { &highGain, &midGain, &lowGain, &trim })
+    for (juce::Slider* s : { (juce::Slider*) &highGain, (juce::Slider*) &midGain, (juce::Slider*) &lowGain, &trim })
         s->setDoubleClickReturnValue (true, 0.0);
 
     auto attach = [this] (Slider& s, const char* id)
@@ -298,12 +304,12 @@ Panel::Panel (Ruby73Processor& p) : proc (p), meter (p), presetBar (p.presets)
         b->setClickingTogglesState (true);
         addAndMakeVisible (*b);
     }
-    eqIn.getProperties().set ("style", "lamp");
-    phase.getProperties().set ("style", "toggle");
-    impedance.getProperties().set ("style", "toggle");
+    eqIn.getProperties().set ("style", "creamButton");
+    phase.getProperties().set ("style", "creamButton");
+    impedance.getProperties().set ("style", "toggleH");
     eqIn.setTooltip ("EQ IN: liga/desliga o equalizador");
     phase.setTooltip ("PHASE: inverte a polaridade");
-    impedance.setTooltip ("IMPEDANCE: para baixo = LO 300 ohms (mais encorpado), para cima = HI 1200 ohms (mais aberto)");
+    impedance.setTooltip ("IMPEDANCE: esquerda = LO 300 ohms (mais encorpado), direita = HI 1200 ohms (mais aberto)");
 
     buttonAttachments.push_back (std::make_unique<ButtonAttachment> (proc.apvts, ParamIDs::eqIn, eqIn));
     buttonAttachments.push_back (std::make_unique<ButtonAttachment> (proc.apvts, ParamIDs::phase, phase));
@@ -330,27 +336,37 @@ void Panel::setupSlider (RoundSlider& s, const String& style, double rotaryDegre
 void Panel::resized()
 {
     using namespace Layout;
-    gain.setBounds (square (Layout::gain, gainD));
+    gain.setBounds (square (Layout::gain, gainD + 14.0f));
     highGain.setBounds (square (high, highD));
     // ring first, inner knob on top so it receives clicks in the middle
     midFreq.setBounds (square (mid, ringD));
     midGain.setBounds (square (mid, innerD));
     lowFreq.setBounds (square (low, ringD));
     lowGain.setBounds (square (low, innerD));
-    hpf.setBounds (square (Layout::hpf, smallD));
-    trim.setBounds (square (Layout::trim, smallD));
+    hpf.setBounds (square (Layout::hpf, hpfD));
+    trim.setBounds (Layout::fader.getSmallestIntegerContainer());
 
-    auto btn = [] (Point<float> c) { return Rectangle<float> (46.0f, 46.0f).withCentre (c).getSmallestIntegerContainer(); };
-    phase.setBounds (btn (Layout::phase));
-    impedance.setBounds (btn (Layout::imp));
-    eqIn.setBounds (Rectangle<float> (66.0f, 66.0f).withCentre (Layout::eqIn).getSmallestIntegerContainer());
+    eqIn.setBounds (Rectangle<float> (64.0f, 30.0f).withCentre (Layout::eqIn).getSmallestIntegerContainer());
+    phase.setBounds (Rectangle<float> (64.0f, 30.0f).withCentre (Layout::phase).getSmallestIntegerContainer());
+    impedance.setBounds (Rectangle<float> (60.0f, 26.0f).withCentre (imp).getSmallestIntegerContainer());
 
     meter.setBounds (Layout::meter.getSmallestIntegerContainer());
-    presetBar.setBounds (24, 66, 312, 22);
+    presetBar.setBounds (14, 9, 432, 28);
 
-    // make sure inner knobs are above their rings
     midGain.toFront (false);
     lowGain.toFront (false);
+}
+
+void Panel::drawDots (Graphics& g, Point<float> c, float radius, int count, double rotaryDegrees, float dotSize)
+{
+    g.setColour (Colours73::engrave);
+    for (int i = 0; i < count; ++i)
+    {
+        const float t = count > 1 ? (float) i / (float) (count - 1) : 0.5f;
+        const float a = degreesToRadians ((float) (-rotaryDegrees * 0.5 + rotaryDegrees * t));
+        const auto p = c + Point<float> { std::sin (a), -std::cos (a) } * radius;
+        g.fillEllipse (Rectangle<float> (dotSize, dotSize).withCentre (p));
+    }
 }
 
 void Panel::drawScale (Graphics& g, Point<float> c, float radius, const StringArray& labels,
@@ -366,10 +382,7 @@ void Panel::drawScale (Graphics& g, Point<float> c, float radius, const StringAr
         const float a = degreesToRadians ((float) (-rotaryDegrees * 0.5 + rotaryDegrees * t));
         const Point<float> dir { std::sin (a), -std::cos (a) };
 
-        // tick
-        g.setColour (colour.withAlpha (0.9f));
-        const auto t0 = c + dir * (radius - 12.0f), t1 = c + dir * (radius - 6.0f);
-        g.drawLine ({ t0, t1 }, 1.4f);
+        g.setColour (colour);
 
         const auto p = c + dir * (radius + 3.0f);
         if (labels[i].isNotEmpty())
@@ -387,27 +400,46 @@ static void engraved (Graphics& g, const String& text, Rectangle<float> r, float
     g.drawText (text, r, j);
 }
 
+static void drawWood (Graphics& g, Rectangle<float> r)
+{
+    ColourGradient wg (Colour (0xffc58a4a), r.getX(), 0, Colour (0xff9a6431), r.getRight(), 0, false);
+    wg.addColour (0.5, Colour (0xffd59c5c));
+    g.setGradientFill (wg);
+    g.fillRect (r);
+    Random rng (42);
+    for (int i = 0; i < 26; ++i)   // grain
+    {
+        Path p;
+        float x = r.getX() + rng.nextFloat() * r.getWidth();
+        p.startNewSubPath (x, r.getY());
+        for (float y = r.getY(); y < r.getBottom(); y += 40.0f)
+        {
+            x += (rng.nextFloat() - 0.5f) * 1.6f;
+            x = jlimit (r.getX(), r.getRight(), x);
+            p.lineTo (x, y + 40.0f);
+        }
+        g.setColour (Colour (0xff6b3d17).withAlpha (0.12f + rng.nextFloat() * 0.18f));
+        g.strokePath (p, PathStrokeType (0.6f + rng.nextFloat() * 1.2f));
+    }
+    g.setColour (Colours::black.withAlpha (0.35f));
+    g.drawRect (r, 1.0f);
+}
+
+static void fillTextured (Graphics& g, Rectangle<float> r, Colour top, Colour bottom, const Image& noise, Rectangle<float> all)
+{
+    ColourGradient grad (top, 0, r.getY(), bottom, 0, r.getBottom(), false);
+    g.setGradientFill (grad);
+    g.fillRect (r);
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (r.toNearestInt());
+    g.drawImage (noise, all, RectanglePlacement::stretchToFit);
+}
+
 void Panel::paint (Graphics& g)
 {
     using namespace Layout;
     auto bounds = getLocalBounds().toFloat();
 
-    // --- chassis + painted module front -------------------------------------------------
-    ColourGradient chassis (Colour (0xff22262b), 0, 0, Colour (0xff0e1012), 0, bounds.getBottom(), false);
-    g.setGradientFill (chassis);
-    g.fillRect (bounds);
-
-    auto face = bounds.reduced (5.0f);
-    {
-        Path facePath; facePath.addRoundedRectangle (face, 6.0f);
-        DropShadow (Colours::black.withAlpha (0.8f), 10, { 0, 3 }).drawForPath (g, facePath);
-    }
-    ColourGradient grad (Colours73::panelTop, 0, face.getY(), Colours73::panelBottom, 0, face.getBottom(), false);
-    grad.addColour (0.35, Colours73::panelTop.interpolatedWith (Colours73::panelBottom, 0.25f));
-    g.setGradientFill (grad);
-    g.fillRoundedRectangle (face, 6.0f);
-
-    // powder-coat grain (generated once at 2x for crisp scaling)
     if (! texture.isValid())
     {
         texture = Image (Image::ARGB, baseWidth * 2, baseHeight * 2, true);
@@ -417,108 +449,124 @@ void Panel::paint (Graphics& g)
             for (int x = 0; x < texture.getWidth(); ++x)
             {
                 const float n = rng.nextFloat();
-                px.setPixelColour (x, y, n > 0.5f ? Colours::white.withAlpha ((n - 0.5f) * 0.09f)
+                px.setPixelColour (x, y, n > 0.5f ? Colours::white.withAlpha ((n - 0.5f) * 0.08f)
                                                   : Colours::black.withAlpha ((0.5f - n) * 0.12f));
             }
     }
+
+    // --- frame: preset header + wooden end cheeks -----------------------------------------------
+    g.setColour (Colour (0xff141618));
+    g.fillRect (bounds);
+    drawWood (g, { 0, 0, 14, bounds.getHeight() });
+    drawWood (g, { bounds.getRight() - 14, 0, 14, bounds.getHeight() });
+    drawWood (g, { 0, 0, bounds.getWidth(), 6 });
+    drawWood (g, { 0, bounds.getBottom() - 4, bounds.getWidth(), 4 });
+
+    // --- dark EQ module --------------------------------------------------------------------------
+    fillTextured (g, module, Colour (0xff2d3846), Colour (0xff222b36), texture, bounds);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawRect (module.reduced (0.5f), 1.0f);
+    for (auto pt : { Point<float> { 34, 66 }, Point<float> { 236, 66 }, Point<float> { 34, 918 }, Point<float> { 236, 918 } })
+        LookAndFeel73::drawScrew (g, pt, 6.0f, 0.4f);
+
+    // --- silver strip ---------------------------------------------------------------------------
+    auto stripTop = strip.withHeight (98.0f);
+    auto stripMid = strip.withTrimmedTop (102.0f).withHeight (620.0f);
+    auto stripBot = strip.withTrimmedTop (726.0f);
+    for (auto r : { stripTop, stripMid, stripBot })
     {
-        Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (face.toNearestInt());
-        g.drawImage (texture, bounds, RectanglePlacement::stretchToFit);
+        fillTextured (g, r, Colour (0xffd9dcde), Colour (0xffb9bdc1), texture, bounds);
+        Random rng ((int64) r.getY());
+        for (int i = 0; i < 140; ++i)   // brushed
+        {
+            const float y = r.getY() + rng.nextFloat() * r.getHeight();
+            g.setColour ((rng.nextBool() ? Colours::white : Colours::black).withAlpha (0.05f));
+            g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
+        }
+        g.setColour (Colours::black.withAlpha (0.45f));
+        g.drawRect (r, 1.0f);
+        g.setColour (Colours::white.withAlpha (0.6f));
+        g.drawLine (r.getX() + 1, r.getY() + 1, r.getRight() - 1, r.getY() + 1, 0.8f);
     }
+    for (auto pt : { Point<float> { 350, 182 }, Point<float> { 350, 716 } })
+        LookAndFeel73::drawScrew (g, pt, 6.0f, 0.4f);
 
-    // soft light falloff + bevelled edges
-    ColourGradient light (Colours::white.withAlpha (0.10f), face.getX(), face.getY(), Colours::transparentWhite,
-                          face.getCentreX(), face.getY() + 260.0f, false);
-    g.setGradientFill (light);
-    g.fillRoundedRectangle (face, 6.0f);
-    g.setColour (Colours::white.withAlpha (0.22f));
-    g.drawLine (face.getX() + 6, face.getY() + 0.8f, face.getRight() - 6, face.getY() + 0.8f, 1.0f);
-    g.drawLine (face.getX() + 0.8f, face.getY() + 6, face.getX() + 0.8f, face.getBottom() - 6, 1.0f);
-    g.setColour (Colours::black.withAlpha (0.35f));
-    g.drawLine (face.getX() + 6, face.getBottom() - 0.8f, face.getRight() - 6, face.getBottom() - 0.8f, 1.0f);
-    g.drawLine (face.getRight() - 0.8f, face.getY() + 6, face.getRight() - 0.8f, face.getBottom() - 6, 1.0f);
-
-    for (auto pt : { Point<float> { 22, 22 }, Point<float> { 338, 22 }, Point<float> { 22, 798 }, Point<float> { 338, 798 } })
-        LookAndFeel73::drawScrew (g, pt, 6.5f, 0.35f);
-
-    // --- name plate ------------------------------------------------------------------------
+    auto dark = [&] (const String& t, Rectangle<float> r, float size, Justification j = Justification::centred)
     {
-        auto plate = Rectangle<float> (70, 14, 220, 44);
-        Path pp; pp.addRoundedRectangle (plate, 4.0f);
-        DropShadow (Colours::black.withAlpha (0.6f), 5, { 0, 2 }).drawForPath (g, pp);
-        ColourGradient pg (Colour (0xff2a2e33), 0, plate.getY(), Colour (0xff121417), 0, plate.getBottom(), false);
-        g.setGradientFill (pg);
-        g.fillRoundedRectangle (plate, 4.0f);
-        g.setColour (Colours::white.withAlpha (0.12f));
-        g.drawLine (plate.getX() + 4, plate.getY() + 0.8f, plate.getRight() - 4, plate.getY() + 0.8f, 0.8f);
-        g.setColour (Colours73::knobRed.brighter (0.3f));
-        g.fillRect (plate.getX() + 40, plate.getY() + 27.0f, plate.getWidth() - 80, 1.2f);
-
-        g.setColour (Colour (0xfff4f1e8));
-        g.setFont (FontOptions (22.0f, Font::bold).withKerningFactor (0.12f));
-        g.drawText ("RUBY 73", plate.withHeight (28).translated (0, 1), Justification::centred);
-        g.setColour (Colour (0xffb9bcc0));
-        g.setFont (FontOptions (8.0f, Font::bold).withKerningFactor (0.2f));
-        g.drawText ("CLASS A MIC PRE  /  EQ", plate.withTrimmedTop (30).withTrimmedBottom (2), Justification::centred);
-    }
-
-    auto divider = [&] (float y)
-    {
-        g.setColour (Colours::black.withAlpha (0.25f));
-        g.drawHorizontalLine ((int) y, 26.0f, 334.0f);
-        g.setColour (Colours::white.withAlpha (0.15f));
-        g.drawHorizontalLine ((int) y + 1, 26.0f, 334.0f);
+        g.setFont (FontOptions (size, Font::bold));
+        g.setColour (Colours::white.withAlpha (0.5f));
+        g.drawText (t, r.translated (0, 0.8f), j);
+        g.setColour (Colour (0xff1e2023));
+        g.drawText (t, r, j);
     };
 
-    // --- gain switch ----------------------------------------------------------------
-    const float gainLabelR = gainD * 0.5f + 16.0f;
-    drawScale (g, Layout::gain, gainLabelR, { "-10", "-5", "0", "5", "10", "15", "20" },
+    dark ("LO", Rectangle<float> (30, 14).withCentre (imp.translated (-48, 0)), 10.5f);
+    dark ("HI", Rectangle<float> (30, 14).withCentre (imp.translated (48, 0)), 10.5f);
+    dark ("IMPEDANCE", Rectangle<float> (120, 14).withCentre (imp.translated (0, 22)), 9.5f);
+    dark ("RUBY 73", Rectangle<float> (180, 16).withCentre ({ strip.getCentreX(), 140.0f }), 12.0f);
+
+    // fader scale (both sides), position from the trim range -30..+10 dB
+    {
+        for (float db : { 10.0f, 5.0f, 0.0f, -5.0f, -10.0f, -20.0f, -30.0f })
+        {
+            const float y = (float) trim.getY() + (float) trim.getPositionOfValue (db);
+            const String t = db == 0.0f ? "0" : String ((int) std::abs (db));
+            dark (t, { strip.getX() + 6, y - 8, 40, 16 }, 13.0f);
+            dark (t, { strip.getRight() - 46, y - 8, 40, 16 }, 13.0f);
+            g.setColour (Colour (0xff2a2c2f));
+            g.drawLine (strip.getX() + 46, y, strip.getX() + 56, y, 1.0f);
+            g.drawLine (strip.getRight() - 56, y, strip.getRight() - 46, y, 1.0f);
+        }
+    }
+    dark ("OUTPUT  dB", Rectangle<float> (120, 14).withCentre ({ strip.getCentreX(), 756.0f }), 10.0f);
+    dark ("Ruby 73  v" JucePlugin_VersionString, Rectangle<float> (160, 12).withCentre ({ strip.getCentreX(), 900.0f }), 8.0f);
+
+    // --- module legends ----------------------------------------------------------------------------
+    // gain: LINE (amber) and MIC positions, dotted
+    const float gainLabelR = gainD * 0.5f + 20.0f;
+    drawDots (g, Layout::gain, gainD * 0.5f + 7.0f, 20, gainSpan, 3.0f);
+    drawScale (g, Layout::gain, gainLabelR, { "-10", "", "0", "", "+10", "", "+20" },
                gainSpan, Colours73::lineLegend, 10.0f, 0, 20);
-    drawScale (g, Layout::gain, gainLabelR, { "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80" },
+    drawScale (g, Layout::gain, gainLabelR, { "20", "", "30", "", "40", "", "50", "", "60", "", "70", "", "80" },
                gainSpan, Colours73::engrave, 10.0f, 7, 20);
-    engraved (g, "LINE", { 50, 236, 60, 14 }, 11.0f, Justification::centred, Colours73::lineLegend);
-    engraved (g, "MIC", { 250, 236, 60, 14 }, 11.0f);
-    engraved (g, "GAIN  dB", { 140, 248, 80, 14 }, 9.5f);
+    engraved (g, "LINE", Rectangle<float> (40, 12).withCentre (Layout::gain.translated (-68, 72)), 10.0f, Justification::centred, Colours73::lineLegend);
+    engraved (g, "MIC", Rectangle<float> (40, 12).withCentre (Layout::gain.translated (68, 72)), 10.0f);
+    engraved (g, "dB", Rectangle<float> (40, 12).withCentre (Layout::gain.translated (0, -88)), 10.0f);
 
-    // --- switches ---------------------------------------------------------------------
-    engraved (g, "PHASE", Rectangle<float> (70, 14).withCentre (Layout::phase.translated (0, -30)), 9.5f);
-    engraved (g, "IMPEDANCE", Rectangle<float> (80, 14).withCentre (Layout::imp.translated (0, -30)), 9.5f);
-    engraved (g, "HI", Rectangle<float> (20, 12).withCentre (Layout::imp.translated (24, -12)), 8.5f);
-    engraved (g, "LO", Rectangle<float> (20, 12).withCentre (Layout::imp.translated (24, 12)), 8.5f);
-    engraved (g, "INV", Rectangle<float> (24, 12).withCentre (Layout::phase.translated (26, -12)), 8.5f);
-    engraved (g, "NORM", Rectangle<float> (30, 12).withCentre (Layout::phase.translated (29, 12)), 8.5f);
-    engraved (g, "EQ IN", Rectangle<float> (70, 14).withCentre (Layout::eqIn.translated (0, -30)), 9.5f);
-    divider (336.0f);
+    // high shelf
+    drawDots (g, high, highD * 0.5f + 7.0f, 11, eqGainSpan, 3.0f);
+    engraved (g, "+", Rectangle<float> (16, 14).withCentre (high.translated (-34, -36)), 12.0f);
+    engraved (g, "-", Rectangle<float> (16, 14).withCentre (high.translated (34, -36)), 12.0f);
+    engraved (g, "0", Rectangle<float> (16, 12).withCentre (high.translated (0, 50)), 9.5f);
+    engraved (g, "12k", Rectangle<float> (40, 12).withCentre (high.translated (80, 18)), 9.5f);
 
-    // --- high shelf -----------------------------------------------------------------
-    const StringArray gainLegend { "-", "", "", "", "0", "", "", "", "+" };
-    drawScale (g, high, highD * 0.5f + 12.0f, gainLegend, eqGainSpan, Colours73::engrave, 11.0f);
-    engraved (g, "HIGH", { 30, high.y - 14, 70, 14 }, 11.0f, Justification::left);
-    engraved (g, "12 kHz", { 30, high.y + 1, 70, 14 }, 10.0f, Justification::left);
-    engraved (g, "-  dB  +", { 260, high.y - 7, 74, 14 }, 9.5f, Justification::right);
+    // mid / low concentric
+    const float ringLabelR = ringD * 0.5f + 14.0f;
+    drawDots (g, mid, ringD * 0.5f + 6.0f, 6, ringSpan, 3.0f);
+    drawScale (g, mid, ringLabelR + 4.0f, { ".36", ".7", "1.6", "3.2", "4.8", "7.2" }, ringSpan, Colours73::engrave, 10.0f);
+    engraved (g, "kHz", Rectangle<float> (40, 12).withCentre (mid.translated (-82, 40)), 10.0f);
+    drawDots (g, low, ringD * 0.5f + 6.0f, 5, ringSpan, 3.0f);
+    drawScale (g, low, ringLabelR + 4.0f, { "OFF", "35", "60", "110", "220" }, ringSpan, Colours73::engrave, 10.0f);
+    engraved (g, "Hz", Rectangle<float> (40, 12).withCentre (low.translated (-82, 40)), 10.0f);
+    for (auto c : { mid, low })
+    {
+        engraved (g, "+", Rectangle<float> (14, 14).withCentre (c.translated (-80, -48)), 12.0f);
+        engraved (g, "-", Rectangle<float> (14, 14).withCentre (c.translated (80, -48)), 12.0f);
+    }
 
-    // --- mid ------------------------------------------------------------------------------
-    const float ringLabelR = ringD * 0.5f + 12.0f;
-    drawScale (g, mid, ringLabelR, { ".36", ".7", "1.6", "3.2", "4.8", "7.2" }, ringSpan, Colours73::engrave, 10.5f);
-    engraved (g, "MID", { 30, mid.y - 14, 70, 14 }, 11.0f, Justification::left);
-    engraved (g, "kHz", { 30, mid.y + 1, 70, 14 }, 10.0f, Justification::left);
+    // HPF
+    drawDots (g, Layout::hpf, hpfD * 0.5f + 6.0f, 5, hpfSpan, 3.0f);
+    drawScale (g, Layout::hpf, hpfD * 0.5f + 18.0f, { "OFF", "50", "80", "160", "300" }, hpfSpan, Colours73::engrave, 10.0f);
+    engraved (g, "Hz", Rectangle<float> (40, 12).withCentre (Layout::hpf.translated (-82, 40)), 10.0f);
 
-    // --- low ------------------------------------------------------------------------------
-    drawScale (g, low, ringLabelR, { "OFF", "35", "60", "110", "220" }, ringSpan, Colours73::engrave, 10.5f);
-    engraved (g, "LOW", { 30, low.y - 14, 70, 14 }, 11.0f, Justification::left);
-    engraved (g, "Hz", { 30, low.y + 1, 70, 14 }, 10.0f, Justification::left);
-    engraved (g, "-  dB  +", { 260, low.y - 7, 74, 14 }, 9.5f, Justification::right);
-    engraved (g, "-  dB  +", { 260, mid.y - 7, 74, 14 }, 9.5f, Justification::right);
-    divider (726.0f);
-
-    // --- bottom row -------------------------------------------------------------------
-    drawScale (g, Layout::hpf, smallD * 0.5f + 11.0f, { "OFF", "50", "80", "160", "300" }, hpfSpan, Colours73::engrave, 9.0f);
-    engraved (g, "HIGH PASS", Rectangle<float> (90, 14).withCentre (Layout::hpf.translated (0, 38)), 9.5f);
-
-    drawScale (g, Layout::trim, smallD * 0.5f + 11.0f, { "-30", "", "", "", "", "", "0", "", "+10" }, trimSpan,
-               Colours73::engrave, 9.0f);
-    engraved (g, "OUTPUT", Rectangle<float> (90, 14).withCentre (Layout::trim.translated (0, 38)), 9.5f);
+    // section dividers on the module
+    for (float y : { 250.0f, 388.0f, 537.0f, 688.0f, 830.0f })
+    {
+        g.setColour (Colours::black.withAlpha (0.35f));
+        g.drawHorizontalLine ((int) y, module.getX() + 22, module.getRight() - 22);
+        g.setColour (Colours::white.withAlpha (0.07f));
+        g.drawHorizontalLine ((int) y + 1, module.getX() + 22, module.getRight() - 22);
+    }
 }
 
 //==============================================================================

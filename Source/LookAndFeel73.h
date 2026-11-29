@@ -35,6 +35,9 @@ public:
     void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown,
                        int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox&) override;
 
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+
     static void drawScrew (juce::Graphics&, juce::Point<float> c, float radius, float slotAngle);
 
 private:
@@ -43,5 +46,8 @@ private:
     static void drawCap (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, bool glossy);
     static void drawPointer (juce::Graphics&, juce::Point<float> c, float angle, float from, float to, float width);
     static void drawToggle (juce::Graphics&, juce::Rectangle<float> r, bool up, bool highlighted);
+    static void drawToggleH (juce::Graphics&, juce::Rectangle<float> r, bool right);
+    static void drawPointerKnob (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, float angle);
+    static void drawCreamButton (juce::Graphics&, juce::Rectangle<float> r, bool on, bool down, bool highlighted);
     static void drawLampButton (juce::Graphics&, juce::Rectangle<float> r, bool on, bool down, bool highlighted, juce::Colour lamp);
 };

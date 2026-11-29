@@ -23,7 +23,7 @@ int main (int argc, char** argv)
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor->createEditor());
-    editor->setSize ((int) (360 * 1.0f), (int) (820 * 1.0f));
+    editor->setSize (460, 940);
 
     auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
     juce::FileOutputStream stream (out);

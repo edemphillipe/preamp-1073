@@ -78,6 +78,6 @@ if(RUBY73_TOOLS)
     target_sources(Ruby73Snapshot PRIVATE tests/snapshot.cpp
         Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/LookAndFeel73.cpp Source/PresetManager.cpp)
     target_include_directories(Ruby73Snapshot PRIVATE Source)
-    target_compile_definitions(Ruby73Snapshot PRIVATE JucePlugin_Name="Ruby 73" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_compile_definitions(Ruby73Snapshot PRIVATE JucePlugin_Name="Ruby 73" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(Ruby73Snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()

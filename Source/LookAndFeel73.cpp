@@ -159,6 +159,40 @@ void LookAndFeel73::drawRotarySlider (Graphics& g, int x, int y, int w, int h, f
         return;
     }
 
+    if (style == "chicken" || style == "navy")
+    {
+        // pointer ("chicken-head") knob on a dark knurled skirt
+        drawSoftShadow (g, r, 1.1f);
+        drawKnurledSkirt (g, r, Colour (0xff2a2d31), 80);
+        drawPointerKnob (g, r.reduced (rad * 0.08f), style == "chicken" ? Colour (0xff8e1418) : Colour (0xff1f3566), angle);
+        return;
+    }
+
+    if (style == "silver")
+    {
+        // dark knurled skirt with a brushed silver cap (EQ gain knobs)
+        drawSoftShadow (g, r, 1.0f);
+        drawKnurledSkirt (g, r, Colour (0xff4b4f55), 64);
+        drawPointer (g, c, angle, rad * 0.80f, rad * 0.99f, jmax (1.6f, rad * 0.06f));
+        const auto cap = r.reduced (rad * 0.2f);
+        drawCap (g, cap, Colour (0xffc4c8cc), false);
+        drawPointer (g, c, angle, rad * 0.45f, rad * 0.78f, jmax (1.4f, rad * 0.045f));
+        return;
+    }
+
+    if (style == "cream")
+    {
+        // ivory outer ring of a concentric pair (frequency selector)
+        drawSoftShadow (g, r, 1.0f);
+        drawKnurledSkirt (g, r, Colour (0xffd8cfb4), 72);
+        Path tab;
+        tab.addRoundedRectangle (-rad * 0.05f, -rad * 0.99f, rad * 0.10f, rad * 0.26f, rad * 0.03f);
+        tab.applyTransform (AffineTransform::rotation (angle).translated (c));
+        g.setColour (Colour (0xff1d1f22));
+        g.fillPath (tab);
+        return;
+    }
+
     if (style == "blue")
     {
         // small EQ gain knob (sits on top of a ring or on its own)
@@ -175,6 +209,122 @@ void LookAndFeel73::drawRotarySlider (Graphics& g, int x, int y, int w, int h, f
     const auto cap = r.reduced (rad * 0.24f);
     drawCap (g, cap, Colours73::knobGrey, false);
     drawPointer (g, c, angle, rad * 0.15f, rad * 0.7f, jmax (1.6f, rad * 0.06f));
+}
+
+//==============================================================================
+void LookAndFeel73::drawPointerKnob (Graphics& g, Rectangle<float> r, Colour base, float angle)
+{
+    const auto c = r.getCentre();
+    const float R = r.getWidth() * 0.5f;
+    const float body = R * 0.62f;
+
+    Path knob;
+    knob.addEllipse (-body, -body, body * 2, body * 2);
+    Path pointer;
+    pointer.startNewSubPath (-body * 0.55f, -body * 0.55f);
+    pointer.quadraticTo (-R * 0.16f, -R * 0.80f, -R * 0.07f, -R * 0.98f);
+    pointer.quadraticTo (0.0f, -R * 1.02f, R * 0.07f, -R * 0.98f);
+    pointer.quadraticTo (R * 0.16f, -R * 0.80f, body * 0.55f, -body * 0.55f);
+    pointer.closeSubPath();
+    knob.addPath (pointer);
+    knob.setUsingNonZeroWinding (true);
+    knob.applyTransform (AffineTransform::rotation (angle).translated (c));
+
+    DropShadow (Colours::black.withAlpha (0.6f), roundToInt (R * 0.18f), { roundToInt (R * 0.03f), roundToInt (R * 0.09f) }).drawForPath (g, knob);
+
+    ColourGradient grad (base.brighter (0.9f), c.x - R * 0.4f, c.y - R * 0.5f, base.darker (0.8f), c.x + R * 0.6f, c.y + R * 0.8f, true);
+    g.setGradientFill (grad);
+    g.fillPath (knob);
+    g.setColour (Colours::black.withAlpha (0.55f));
+    g.strokePath (knob, PathStrokeType (1.0f));
+
+    // domed centre + highlight
+    const auto dome = Rectangle<float> (body * 1.3f, body * 1.3f).withCentre (c);
+    ColourGradient dg (base.brighter (0.6f), dome.getX(), dome.getY(), base.darker (0.5f), dome.getRight(), dome.getBottom(), false);
+    g.setGradientFill (dg);
+    g.fillEllipse (dome);
+    g.setColour (Colours::white.withAlpha (0.35f));
+    g.fillEllipse (Rectangle<float> (body * 0.7f, body * 0.4f).withCentre (c.translated (-body * 0.2f, -body * 0.35f)));
+
+    // white index line along the pointer
+    drawPointer (g, c, angle, body * 0.75f, R * 0.92f, jmax (1.5f, R * 0.04f));
+}
+
+void LookAndFeel73::drawToggleH (Graphics& g, Rectangle<float> r, bool right)
+{
+    // small horizontal slide/toggle switch on the silver strip
+    auto slot = r.withSizeKeepingCentre (r.getWidth() * 0.8f, r.getHeight() * 0.55f);
+    g.setColour (Colour (0xff111214));
+    g.fillRoundedRectangle (slot, slot.getHeight() * 0.5f);
+    g.setColour (Colours::white.withAlpha (0.5f));
+    g.drawRoundedRectangle (slot.translated (0, 0.8f), slot.getHeight() * 0.5f, 0.6f);
+
+    auto lever = slot.withWidth (slot.getWidth() * 0.55f).reduced (1.5f);
+    if (right) lever.setX (slot.getRight() - lever.getWidth() - 1.5f);
+    Path lp; lp.addRoundedRectangle (lever, lever.getHeight() * 0.5f);
+    DropShadow (Colours::black.withAlpha (0.5f), 3, { 0, 1 }).drawForPath (g, lp);
+    ColourGradient lg (Colour (0xfff7f8f9), 0, lever.getY(), Colour (0xff7c8288), 0, lever.getBottom(), false);
+    g.setGradientFill (lg);
+    g.fillPath (lp);
+    g.setColour (Colours::black.withAlpha (0.4f));
+    g.strokePath (lp, PathStrokeType (0.6f));
+}
+
+void LookAndFeel73::drawCreamButton (Graphics& g, Rectangle<float> r, bool on, bool down, bool highlighted)
+{
+    r = r.reduced (1.5f);
+    g.setColour (Colour (0xff0b0c0e));
+    g.fillRoundedRectangle (r.expanded (1.5f), 3.0f);
+    auto cap = r.reduced (1.0f).translated (0, on || down ? 1.2f : 0.0f);
+    const Colour top = on ? Colour (0xfff0e2b8) : Colour (0xffece6d4);
+    ColourGradient cg (top, 0, cap.getY(), top.darker (on ? 0.35f : 0.2f), 0, cap.getBottom(), false);
+    g.setGradientFill (cg);
+    g.fillRoundedRectangle (cap, 2.0f);
+    if (on)
+    {
+        // lit from behind
+        g.setColour (Colour (0x44ffb030));
+        g.fillRoundedRectangle (cap, 2.0f);
+    }
+    if (highlighted)
+    {
+        g.setColour (Colours::white.withAlpha (0.12f));
+        g.fillRoundedRectangle (cap, 2.0f);
+    }
+    g.setColour (Colours::white.withAlpha (on ? 0.2f : 0.6f));
+    g.drawLine (cap.getX() + 2, cap.getY() + 0.8f, cap.getRight() - 2, cap.getY() + 0.8f, 0.8f);
+}
+
+void LookAndFeel73::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float,
+                                      Slider::SliderStyle, Slider&)
+{
+    // long-throw fader: dark slot + black ribbed cap
+    const auto bounds = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    const float cx = bounds.getCentreX();
+    auto slot = Rectangle<float> (6.0f, bounds.getHeight() - 30.0f).withCentre (bounds.getCentre());
+    g.setColour (Colour (0xff0a0a0b));
+    g.fillRoundedRectangle (slot, 3.0f);
+    g.setColour (Colours::white.withAlpha (0.45f));
+    g.drawRoundedRectangle (slot.translated (0.6f, 0.8f), 3.0f, 0.6f);
+
+    auto capR = Rectangle<float> (jmin (64.0f, bounds.getWidth()), 64.0f).withCentre ({ cx, pos });
+    Path cp; cp.addRoundedRectangle (capR, 4.0f);
+    DropShadow (Colours::black.withAlpha (0.65f), 10, { 0, 5 }).drawForPath (g, cp);
+    ColourGradient cg (Colour (0xff4a4d52), 0, capR.getY(), Colour (0xff111214), 0, capR.getBottom(), false);
+    g.setGradientFill (cg);
+    g.fillPath (cp);
+    for (int i = 0; i < 9; ++i)   // grip ribs
+    {
+        const float ry = capR.getY() + 8.0f + (float) i * (capR.getHeight() - 16.0f) / 8.0f;
+        g.setColour (Colours::black.withAlpha (0.6f));
+        g.drawLine (capR.getX() + 4, ry, capR.getRight() - 4, ry, 1.6f);
+        g.setColour (Colours::white.withAlpha (0.14f));
+        g.drawLine (capR.getX() + 4, ry + 1.2f, capR.getRight() - 4, ry + 1.2f, 0.8f);
+    }
+    g.setColour (Colour (0xfff4f1e8));
+    g.fillRect (capR.getX() + 3, capR.getCentreY() - 1.0f, capR.getWidth() - 6, 2.0f);
+    g.setColour (Colours::black.withAlpha (0.7f));
+    g.drawRoundedRectangle (capR, 4.0f, 1.0f);
 }
 
 //==============================================================================
@@ -303,12 +453,32 @@ void LookAndFeel73::drawButtonBackground (Graphics& g, Button& b, const Colour&,
         return;
     }
 
+    if (style == "toggleH")
+    {
+        drawToggleH (g, r, b.getToggleState());
+        return;
+    }
+
+    if (style == "creamButton")
+    {
+        drawCreamButton (g, r, b.getToggleState(), down, highlighted);
+        return;
+    }
+
     drawLampButton (g, r, b.getToggleState(), down, highlighted, Colours73::lampRed);
 }
 
 void LookAndFeel73::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 {
-    if (b.getProperties()["style"].toString() != "flat")
+    const auto style = b.getProperties()["style"].toString();
+    if (style == "creamButton")
+    {
+        g.setFont (FontOptions (11.0f, Font::bold));
+        g.setColour (b.getToggleState() ? Colour (0xff7a1410) : Colour (0xff2a2a2a));
+        g.drawText (b.getButtonText(), b.getLocalBounds().translated (0, b.getToggleState() ? 1 : 0), Justification::centred);
+        return;
+    }
+    if (style != "flat")
         return;
     g.setFont (FontOptions (10.0f, Font::bold));
     g.setColour (Colour (0xffe9e6dc));

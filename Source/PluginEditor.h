@@ -60,7 +60,7 @@ private:
 class Panel : public juce::Component
 {
 public:
-    static constexpr int baseWidth = 360, baseHeight = 820;
+    static constexpr int baseWidth = 460, baseHeight = 940;
 
     explicit Panel (Ruby73Processor&);
     ~Panel() override;
@@ -72,6 +72,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     void setupSlider (RoundSlider&, const juce::String& style, double rotaryDegrees);
+    void drawDots (juce::Graphics&, juce::Point<float> centre, float radius, int count, double rotaryDegrees, float dotSize);
     void drawScale (juce::Graphics&, juce::Point<float> centre, float radius, const juce::StringArray& labels,
                     double rotaryDegrees, juce::Colour colour, float fontSize, int firstIndex = 0, int totalSteps = -1);
 
@@ -79,7 +80,8 @@ private:
     LookAndFeel73 lnf;
     juce::Image texture;   // painted-steel grain, generated once
 
-    RoundSlider gain, trim, hpf, lowFreq, lowGain, midFreq, midGain, highGain;
+    RoundSlider gain, hpf, lowFreq, lowGain, midFreq, midGain, highGain;
+    juce::Slider trim { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
     juce::TextButton eqIn { "EQ" }, phase { "PHASE" }, impedance { "IMP" };
     LevelMeter meter;
     PresetBar presetBar;
