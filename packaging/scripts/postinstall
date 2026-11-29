@@ -1,0 +1,7 @@
+#!/bin/bash
+# Make sure macOS picks up the new Audio Unit right away.
+for p in "/Library/Audio/Plug-Ins/Components/Ruby 73.component" "/Library/Audio/Plug-Ins/VST3/Ruby 73.vst3"; do
+    [ -e "$p" ] && xattr -dr com.apple.quarantine "$p" 2>/dev/null || true
+done
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0

@@ -42,33 +42,27 @@ jobs:
             lipo -archs "$b/Contents/MacOS/Ruby 73" | grep -q x86_64
           done
 
-      - name: Validate Audio Unit (auval, same test Logic runs)
+      - name: Build installer (.pkg)
         run: |
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "build/Ruby73_artefacts/Release/AU/Ruby 73.component" ~/Library/Audio/Plug-Ins/Components/
+          VERSION=$(grep -m1 -oE 'project\(Ruby73 VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
+          ./packaging/build_pkg.sh "build/Ruby73_artefacts/Release" "$VERSION" Ruby73-Installer.pkg
+
+      - name: Test installer + validate Audio Unit (auval, same test Logic runs)
+        run: |
+          sudo installer -pkg Ruby73-Installer.pkg -target /
+          ls -la "/Library/Audio/Plug-Ins/Components/Ruby 73.component" "/Library/Audio/Plug-Ins/VST3/Ruby 73.vst3"
           killall -9 AudioComponentRegistrar || true
-          sleep 2
+          sleep 3
           auval -a | grep -i "Edem" || true
           auval -strict -v aufx Rb73 Edem
 
-      - name: Package
-        run: |
-          PKG="Ruby73-macOS"
-          mkdir -p "$PKG"
-          cp -R "build/Ruby73_artefacts/Release/AU/Ruby 73.component" "$PKG/"
-          cp -R "build/Ruby73_artefacts/Release/VST3/Ruby 73.vst3" "$PKG/"
-          cp "packaging/Instalar Ruby 73.command" "$PKG/"
-          cp "packaging/LEIA-ME.txt" "$PKG/"
-          chmod +x "$PKG/Instalar Ruby 73.command"
-          ditto -c -k --sequesterRsrc --keepParent "$PKG" Ruby73-macOS.zip
-
       - uses: actions/upload-artifact@v4
         with:
-          name: Ruby73-macOS
-          path: Ruby73-macOS.zip
+          name: Ruby73-Instalador-macOS
+          path: Ruby73-Installer.pkg
 
       - name: Attach to Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Ruby73-macOS.zip
+          files: Ruby73-Installer.pkg

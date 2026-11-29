@@ -50,13 +50,20 @@ O menu de presets do próprio Logic também funciona, e a regulagem é salva jun
 ## Como baixar e instalar no Logic
 
 1. Abra a aba **Actions** deste repositório no GitHub e clique na execução mais recente com o ✅ verde.
-2. Lá embaixo, em **Artifacts**, baixe **Ruby73-macOS** e abra o zip (às vezes vem um zip dentro do outro: abra os dois).
-3. Clique com o botão direito em **Instalar Ruby 73.command** > **Abrir** > **Abrir**.
+2. Lá embaixo, em **Artifacts**, baixe **Ruby73-Instalador-macOS** e dê dois cliques no zip para abrir.
+3. Dê dois cliques em **Ruby73-Installer.pkg** e siga as telas (Continuar > Instalar, com a senha do Mac).
 4. Feche e abra o Logic. O plugin aparece em **Audio Units > Edem Audio > Ruby 73**.
 5. Faça o mesmo no outro Mac.
 
-Se o macOS não deixar abrir o script, abra o **Terminal**, digite `bash ` (com espaço), arraste o
-`Instalar Ruby 73.command` para a janela e aperte Enter.
+**Se o macOS disser que não pode abrir porque o desenvolvedor não foi verificado** (o instalador não tem
+assinatura paga da Apple):
+- Clique em **OK** (ou "Concluído") no aviso.
+- Abra **Ajustes do Sistema > Privacidade e Segurança**, role até o fim e clique em **Abrir Mesmo Assim**
+  ao lado de "Ruby73-Installer.pkg". Confirme com a senha e o instalador abre.
+- Em macOS mais antigos (Ventura ou anterior) basta clicar com o botão direito no .pkg > **Abrir** > **Abrir**.
+
+O instalador coloca o Audio Unit em `/Library/Audio/Plug-Ins/Components` e o VST3 em
+`/Library/Audio/Plug-Ins/VST3`. Em "Personalizar" dá para instalar só o Audio Unit.
 
 Se o Logic disser que o plugin falhou na validação: Logic Pro > Configurações > Plug-in Manager,
 selecione o Ruby 73 e clique em **Reset & Rescan Selection**.
@@ -77,7 +84,7 @@ c++ -std=c++17 -O2 -I Source tests/dsp_tests.cpp -o dsp_tests && ./dsp_tests
 ```
 
 O workflow `.github/workflows/build-macos.yml` compila o Universal Binary, assina (ad-hoc), valida com
-`auval` e publica o zip. Ao criar uma tag `v1.0.0`, o zip também vai para a página de Releases.
+`auval`, gera o instalador `.pkg` (testado instalando no próprio runner) e publica. Ao criar uma tag `v1.0.0`, o instalador também vai para a página de Releases.
 
 Estrutura:
 - `Source/dsp/Ruby73DSP.h`: todo o processamento de áudio (C++ puro).
