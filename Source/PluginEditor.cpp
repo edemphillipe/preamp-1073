@@ -17,7 +17,7 @@ namespace Layout
     const Point<float> low      { cx, 662.0f };
     const Point<float> hpf      {  78.0f, 762.0f }; constexpr float smallD = 48.0f;
     const Point<float> trim     { 282.0f, 762.0f };
-    const Rectangle<float> meter { 146.0f, 742.0f, 68.0f, 30.0f };
+    const Rectangle<float> meter { 126.0f, 736.0f, 108.0f, 56.0f };
 
     constexpr double gainSpan = 300.0, eqGainSpan = 280.0, ringSpan = 240.0, hpfSpan = 240.0, trimSpan = 280.0;
 }
@@ -28,42 +28,86 @@ static Rectangle<int> square (Point<float> c, float d)
 }
 
 //==============================================================================
+namespace
+{
+    // VU scale marks (in VU) and their needle positions: voltage-linear like a real VU
+    float vuToPos (float vu)
+    {
+        const float lo = std::pow (10.0f, -20.0f / 20.0f), hi = std::pow (10.0f, 3.0f / 20.0f);
+        return jlimit (0.0f, 1.05f, (std::pow (10.0f, vu / 20.0f) - lo) / (hi - lo));
+    }
+}
+
 void LevelMeter::timerCallback()
 {
-    auto decay = [] (float current, float incoming)
-    {
-        const float db = Decibels::gainToDecibels (incoming, -60.0f);
-        return jmax (db, current - 1.5f);
-    };
-    levelL = decay (levelL, proc.meterL.exchange (0.0f));
-    levelR = decay (levelR, proc.meterR.exchange (0.0f));
+    const float rms = jmax (proc.meterL.exchange (0.0f), proc.meterR.exchange (0.0f));
+    const float vu = Decibels::gainToDecibels (rms, -60.0f) + 18.0f;   // 0 VU = -18 dBFS
+    const float target = rms > 0.0f ? vuToPos (vu) : 0.0f;
+    needle += (target - needle) * 0.12f;   // ~300 ms integration at 60 Hz
     repaint();
 }
 
 void LevelMeter::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour (Colour (0xff1d2024));
-    g.fillRoundedRectangle (r, 3.0f);
 
-    constexpr int leds = 10;
-    const float thresholds[leds] = { -40, -30, -24, -18, -12, -9, -6, -3, -1, 0 };
-    auto rows = r.reduced (4.0f);
-    const float rowH = rows.getHeight() / 2.0f;
+    // bezel
+    g.setColour (Colours::black.withAlpha (0.45f));
+    g.fillRoundedRectangle (r.translated (0, 2), 5.0f);
+    ColourGradient bez (Colour (0xff3a3f45), r.getX(), r.getY(), Colour (0xff0f1113), r.getX(), r.getBottom(), false);
+    g.setGradientFill (bez);
+    g.fillRoundedRectangle (r, 5.0f);
 
-    for (int side = 0; side < 2; ++side)
+    // backlit face
+    auto face = r.reduced (4.0f);
+    ColourGradient fg (Colour (0xfffff3cf), face.getCentreX(), face.getY() + face.getHeight() * 0.3f,
+                       Colour (0xffd9bf7a), face.getCentreX(), face.getBottom() + 10, true);
+    g.setGradientFill (fg);
+    g.fillRoundedRectangle (face, 3.0f);
+
+    const Point<float> pivot { face.getCentreX(), face.getBottom() + face.getHeight() * 0.45f };
+    const float arcR = face.getHeight() * 1.05f;
+    const float span = 0.75f;   // radians each side
+    auto posToAngle = [span] (float p) { return -span + 2.0f * span * p; };
+
+    // scale arc: black, then red from 0 VU
+    Path arcBlack, arcRed;
+    arcBlack.addCentredArc (pivot.x, pivot.y, arcR, arcR, 0, posToAngle (0), posToAngle (vuToPos (0)), true);
+    arcRed.addCentredArc (pivot.x, pivot.y, arcR, arcR, 0, posToAngle (vuToPos (0)), posToAngle (1), true);
+    g.setColour (Colour (0xff1c1c1c)); g.strokePath (arcBlack, PathStrokeType (1.0f));
+    g.setColour (Colour (0xffc0201b)); g.strokePath (arcRed, PathStrokeType (2.6f));
+
+    g.setFont (FontOptions (7.5f, Font::bold));
+    for (float vu : { -20.0f, -10.0f, -7.0f, -5.0f, -3.0f, -2.0f, -1.0f, 0.0f, 1.0f, 2.0f, 3.0f })
     {
-        const float level = side == 0 ? levelL : levelR;
-        auto row = rows.removeFromTop (rowH).reduced (0.0f, 2.0f);
-        const float w = row.getWidth() / (float) leds;
-        for (int i = 0; i < leds; ++i)
-        {
-            const Colour c = i >= 9 ? Colours73::lampRed : (i >= 7 ? Colours73::lampAmber : Colour (0xff4fd06a));
-            const bool lit = level >= thresholds[i];
-            g.setColour (lit ? c : c.darker (2.6f).withSaturation (0.35f));
-            g.fillRoundedRectangle (row.getX() + w * (float) i + 0.8f, row.getY(), w - 1.6f, row.getHeight(), 1.0f);
-        }
+        const float a = posToAngle (vuToPos (vu));
+        const Point<float> dir { std::sin (a), -std::cos (a) };
+        g.setColour (vu >= 0 ? Colour (0xffc0201b) : Colour (0xff1c1c1c));
+        g.drawLine ({ pivot + dir * arcR, pivot + dir * (arcR + 4.0f) }, 1.0f);
+        if (vu == -20.0f || vu == -10.0f || vu == -5.0f || vu == -3.0f || vu == 0.0f || vu == 3.0f)
+            g.drawText (vu > 0 ? "+" + String ((int) vu) : String ((int) std::abs (vu)),
+                        Rectangle<float> (18, 9).withCentre (pivot + dir * (arcR + 9.0f)), Justification::centred);
     }
+    g.setColour (Colour (0xff1c1c1c));
+    g.setFont (FontOptions (10.0f, Font::bold));
+    g.drawText ("VU", face.withTrimmedTop (face.getHeight() * 0.5f), Justification::centred);
+
+    // needle (clipped to the face)
+    Graphics::ScopedSaveState clipNeedle (g);
+    g.reduceClipRegion (face.toNearestInt());
+    const float na = posToAngle (needle);
+    const Point<float> nd { std::sin (na), -std::cos (na) };
+    g.setColour (Colours::black.withAlpha (0.18f));
+    g.drawLine ({ pivot.translated (2, 2), pivot.translated (2, 2) + nd * (arcR + 5.0f) }, 1.4f);
+    g.setColour (Colour (0xff141414));
+    g.drawLine ({ pivot, pivot + nd * (arcR + 5.0f) }, 1.2f);
+
+    // glass reflection + inner shadow
+    ColourGradient glass (Colours::white.withAlpha (0.35f), face.getX(), face.getY(), Colours::transparentWhite, face.getX(), face.getCentreY(), false);
+    g.setGradientFill (glass);
+    g.fillRoundedRectangle (face.withHeight (face.getHeight() * 0.45f), 3.0f);
+    g.setColour (Colours::black.withAlpha (0.5f));
+    g.drawRoundedRectangle (face, 3.0f, 1.2f);
 }
 
 //==============================================================================
@@ -254,12 +298,12 @@ Panel::Panel (Ruby73Processor& p) : proc (p), meter (p), presetBar (p.presets)
         b->setClickingTogglesState (true);
         addAndMakeVisible (*b);
     }
-    eqIn.getProperties().set ("style", "lampRed");
-    phase.getProperties().set ("style", "lampAmber");
-    impedance.getProperties().set ("style", "lampAmber");
+    eqIn.getProperties().set ("style", "lamp");
+    phase.getProperties().set ("style", "toggle");
+    impedance.getProperties().set ("style", "toggle");
     eqIn.setTooltip ("EQ IN: liga/desliga o equalizador");
     phase.setTooltip ("PHASE: inverte a polaridade");
-    impedance.setTooltip ("IMPEDANCE: apagado = LO 300 ohms (mais encorpado), aceso = HI 1200 ohms (mais aberto)");
+    impedance.setTooltip ("IMPEDANCE: para baixo = LO 300 ohms (mais encorpado), para cima = HI 1200 ohms (mais aberto)");
 
     buttonAttachments.push_back (std::make_unique<ButtonAttachment> (proc.apvts, ParamIDs::eqIn, eqIn));
     buttonAttachments.push_back (std::make_unique<ButtonAttachment> (proc.apvts, ParamIDs::phase, phase));
@@ -296,10 +340,10 @@ void Panel::resized()
     hpf.setBounds (square (Layout::hpf, smallD));
     trim.setBounds (square (Layout::trim, smallD));
 
-    auto btn = [] (Point<float> c) { return Rectangle<float> (44.0f, 30.0f).withCentre (c).getSmallestIntegerContainer(); };
+    auto btn = [] (Point<float> c) { return Rectangle<float> (46.0f, 46.0f).withCentre (c).getSmallestIntegerContainer(); };
     phase.setBounds (btn (Layout::phase));
     impedance.setBounds (btn (Layout::imp));
-    eqIn.setBounds (btn (Layout::eqIn));
+    eqIn.setBounds (Rectangle<float> (66.0f, 66.0f).withCentre (Layout::eqIn).getSmallestIntegerContainer());
 
     meter.setBounds (Layout::meter.getSmallestIntegerContainer());
     presetBar.setBounds (24, 66, 312, 22);
@@ -348,29 +392,76 @@ void Panel::paint (Graphics& g)
     using namespace Layout;
     auto bounds = getLocalBounds().toFloat();
 
-    // --- module front ------------------------------------------------------------
-    g.setColour (Colour (0xff1a1c1f));
+    // --- chassis + painted module front -------------------------------------------------
+    ColourGradient chassis (Colour (0xff22262b), 0, 0, Colour (0xff0e1012), 0, bounds.getBottom(), false);
+    g.setGradientFill (chassis);
     g.fillRect (bounds);
-    auto face = bounds.reduced (3.0f);
-    ColourGradient grad (Colours73::panelTop, 0, face.getY(), Colours73::panelBottom, 0, face.getBottom(), false);
-    g.setGradientFill (grad);
-    g.fillRoundedRectangle (face, 4.0f);
 
-    // fine brushed texture
-    Random rng (73);
-    for (int i = 0; i < 260; ++i)
+    auto face = bounds.reduced (5.0f);
     {
-        const float y = face.getY() + rng.nextFloat() * face.getHeight();
-        g.setColour ((rng.nextBool() ? Colours::white : Colours::black).withAlpha (0.025f));
-        g.drawHorizontalLine ((int) y, face.getX(), face.getRight());
+        Path facePath; facePath.addRoundedRectangle (face, 6.0f);
+        DropShadow (Colours::black.withAlpha (0.8f), 10, { 0, 3 }).drawForPath (g, facePath);
+    }
+    ColourGradient grad (Colours73::panelTop, 0, face.getY(), Colours73::panelBottom, 0, face.getBottom(), false);
+    grad.addColour (0.35, Colours73::panelTop.interpolatedWith (Colours73::panelBottom, 0.25f));
+    g.setGradientFill (grad);
+    g.fillRoundedRectangle (face, 6.0f);
+
+    // powder-coat grain (generated once at 2x for crisp scaling)
+    if (! texture.isValid())
+    {
+        texture = Image (Image::ARGB, baseWidth * 2, baseHeight * 2, true);
+        Random rng (1073);
+        Image::BitmapData px (texture, Image::BitmapData::writeOnly);
+        for (int y = 0; y < texture.getHeight(); ++y)
+            for (int x = 0; x < texture.getWidth(); ++x)
+            {
+                const float n = rng.nextFloat();
+                px.setPixelColour (x, y, n > 0.5f ? Colours::white.withAlpha ((n - 0.5f) * 0.09f)
+                                                  : Colours::black.withAlpha ((0.5f - n) * 0.12f));
+            }
+    }
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (face.toNearestInt());
+        g.drawImage (texture, bounds, RectanglePlacement::stretchToFit);
     }
 
-    for (auto pt : { Point<float> { 20, 20 }, Point<float> { 340, 20 }, Point<float> { 20, 800 }, Point<float> { 340, 800 } })
-        LookAndFeel73::drawScrew (g, pt, 7.0f, 0.6f);
+    // soft light falloff + bevelled edges
+    ColourGradient light (Colours::white.withAlpha (0.10f), face.getX(), face.getY(), Colours::transparentWhite,
+                          face.getCentreX(), face.getY() + 260.0f, false);
+    g.setGradientFill (light);
+    g.fillRoundedRectangle (face, 6.0f);
+    g.setColour (Colours::white.withAlpha (0.22f));
+    g.drawLine (face.getX() + 6, face.getY() + 0.8f, face.getRight() - 6, face.getY() + 0.8f, 1.0f);
+    g.drawLine (face.getX() + 0.8f, face.getY() + 6, face.getX() + 0.8f, face.getBottom() - 6, 1.0f);
+    g.setColour (Colours::black.withAlpha (0.35f));
+    g.drawLine (face.getX() + 6, face.getBottom() - 0.8f, face.getRight() - 6, face.getBottom() - 0.8f, 1.0f);
+    g.drawLine (face.getRight() - 0.8f, face.getY() + 6, face.getRight() - 0.8f, face.getBottom() - 6, 1.0f);
 
-    // --- header -------------------------------------------------------------------
-    engraved (g, "RUBY 73", { 0, 14, 360, 30 }, 26.0f);
-    engraved (g, "CLASS A  MIC PRE  /  EQ", { 0, 44, 360, 16 }, 10.5f);
+    for (auto pt : { Point<float> { 22, 22 }, Point<float> { 338, 22 }, Point<float> { 22, 798 }, Point<float> { 338, 798 } })
+        LookAndFeel73::drawScrew (g, pt, 6.5f, 0.35f);
+
+    // --- name plate ------------------------------------------------------------------------
+    {
+        auto plate = Rectangle<float> (70, 14, 220, 44);
+        Path pp; pp.addRoundedRectangle (plate, 4.0f);
+        DropShadow (Colours::black.withAlpha (0.6f), 5, { 0, 2 }).drawForPath (g, pp);
+        ColourGradient pg (Colour (0xff2a2e33), 0, plate.getY(), Colour (0xff121417), 0, plate.getBottom(), false);
+        g.setGradientFill (pg);
+        g.fillRoundedRectangle (plate, 4.0f);
+        g.setColour (Colours::white.withAlpha (0.12f));
+        g.drawLine (plate.getX() + 4, plate.getY() + 0.8f, plate.getRight() - 4, plate.getY() + 0.8f, 0.8f);
+        g.setColour (Colours73::knobRed.brighter (0.3f));
+        g.fillRect (plate.getX() + 40, plate.getY() + 27.0f, plate.getWidth() - 80, 1.2f);
+
+        g.setColour (Colour (0xfff4f1e8));
+        g.setFont (FontOptions (22.0f, Font::bold).withKerningFactor (0.12f));
+        g.drawText ("RUBY 73", plate.withHeight (28).translated (0, 1), Justification::centred);
+        g.setColour (Colour (0xffb9bcc0));
+        g.setFont (FontOptions (8.0f, Font::bold).withKerningFactor (0.2f));
+        g.drawText ("CLASS A MIC PRE  /  EQ", plate.withTrimmedTop (30).withTrimmedBottom (2), Justification::centred);
+    }
 
     auto divider = [&] (float y)
     {
@@ -391,9 +482,13 @@ void Panel::paint (Graphics& g)
     engraved (g, "GAIN  dB", { 140, 248, 80, 14 }, 9.5f);
 
     // --- switches ---------------------------------------------------------------------
-    engraved (g, "PHASE", Rectangle<float> (70, 14).withCentre (Layout::phase.translated (0, -26)), 9.5f);
-    engraved (g, "IMP  LO/HI", Rectangle<float> (80, 14).withCentre (Layout::imp.translated (0, -26)), 9.5f);
-    engraved (g, "EQ IN", Rectangle<float> (70, 14).withCentre (Layout::eqIn.translated (0, -26)), 9.5f);
+    engraved (g, "PHASE", Rectangle<float> (70, 14).withCentre (Layout::phase.translated (0, -30)), 9.5f);
+    engraved (g, "IMPEDANCE", Rectangle<float> (80, 14).withCentre (Layout::imp.translated (0, -30)), 9.5f);
+    engraved (g, "HI", Rectangle<float> (20, 12).withCentre (Layout::imp.translated (24, -12)), 8.5f);
+    engraved (g, "LO", Rectangle<float> (20, 12).withCentre (Layout::imp.translated (24, 12)), 8.5f);
+    engraved (g, "INV", Rectangle<float> (24, 12).withCentre (Layout::phase.translated (26, -12)), 8.5f);
+    engraved (g, "NORM", Rectangle<float> (30, 12).withCentre (Layout::phase.translated (29, 12)), 8.5f);
+    engraved (g, "EQ IN", Rectangle<float> (70, 14).withCentre (Layout::eqIn.translated (0, -30)), 9.5f);
     divider (336.0f);
 
     // --- high shelf -----------------------------------------------------------------
@@ -424,7 +519,6 @@ void Panel::paint (Graphics& g)
     drawScale (g, Layout::trim, smallD * 0.5f + 11.0f, { "-30", "", "", "", "", "", "0", "", "+10" }, trimSpan,
                Colours73::engrave, 9.0f);
     engraved (g, "OUTPUT", Rectangle<float> (90, 14).withCentre (Layout::trim.translated (0, 38)), 9.5f);
-    engraved (g, "LEVEL", Rectangle<float> (90, 14).withCentre (meter.getBounds().toFloat().getCentre().translated (0, 30)), 9.5f);
 }
 
 //==============================================================================

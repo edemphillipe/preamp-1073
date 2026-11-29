@@ -18,16 +18,17 @@ public:
     }
 };
 
+// Backlit analogue VU meter (0 VU = -18 dBFS RMS), with VU ballistics.
 class LevelMeter : public juce::Component, private juce::Timer
 {
 public:
-    explicit LevelMeter (Ruby73Processor& p) : proc (p) { startTimerHz (30); }
+    explicit LevelMeter (Ruby73Processor& p) : proc (p) { startTimerHz (60); }
     void paint (juce::Graphics&) override;
 
 private:
     void timerCallback() override;
     Ruby73Processor& proc;
-    float levelL = -60.0f, levelR = -60.0f;  // dB
+    float needle = 0.0f;   // 0..1 position
 };
 
 // Preset bar: choose / step through / save / delete presets
@@ -76,6 +77,7 @@ private:
 
     Ruby73Processor& proc;
     LookAndFeel73 lnf;
+    juce::Image texture;   // painted-steel grain, generated once
 
     RoundSlider gain, trim, hpf, lowFreq, lowGain, midFreq, midGain, highGain;
     juce::TextButton eqIn { "EQ" }, phase { "PHASE" }, impedance { "IMP" };

@@ -185,8 +185,8 @@ void Ruby73Processor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     oversampler->processSamplesDown (block);
 
     // meter
-    const float pkL = buffer.getMagnitude (0, 0, numSamples);
-    const float pkR = numOut > 1 ? buffer.getMagnitude (1, 0, numSamples) : pkL;
+    const float pkL = buffer.getRMSLevel (0, 0, numSamples);
+    const float pkR = numOut > 1 ? buffer.getRMSLevel (1, 0, numSamples) : pkL;
     meterL.store (jmax (pkL, meterL.load()));
     meterR.store (jmax (pkR, meterR.load()));
 

@@ -4,20 +4,22 @@
 
 namespace Colours73
 {
-    const juce::Colour panelTop    { 0xff6b8096 };   // grey-blue module front
-    const juce::Colour panelBottom { 0xff566a7e };
-    const juce::Colour engrave     { 0xfff2f0e6 };   // white panel legends
-    const juce::Colour lineLegend  { 0xfff0c86a };   // amber legends for LINE positions
-    const juce::Colour knobRed     { 0xffc0262d };
-    const juce::Colour knobGrey    { 0xff8d9399 };
-    const juce::Colour knobBlue    { 0xff7d9cbc };
-    const juce::Colour ringDark    { 0xff3a3f45 };
+    const juce::Colour panelTop    { 0xff75889a };   // grey-blue painted steel
+    const juce::Colour panelBottom { 0xff5f7285 };
+    const juce::Colour engrave     { 0xfff4f1e8 };   // white silk-screen legends
+    const juce::Colour lineLegend  { 0xfff3c46b };   // amber legends for LINE positions
+    const juce::Colour knobRed     { 0xffb3121c };
+    const juce::Colour knobGrey    { 0xff9aa1a8 };
+    const juce::Colour knobBlue    { 0xff6f8fb3 };
     const juce::Colour lampRed     { 0xffff3b2f };
     const juce::Colour lampAmber   { 0xffffb22e };
+    const juce::Colour vuFace      { 0xfff6e7b8 };
 }
 
-// Draws the knobs and push-buttons. Each slider/button selects its look with the
-// "style" component property: red, grey, blue, ring (sliders) / lampRed, lampAmber (buttons).
+// Draws the knobs, switches and buttons. Each slider/button selects its look with the
+// "style" component property:
+//   sliders: red (gain), grey (skirted knob), blue (small EQ gain knob), ring (concentric outer)
+//   buttons: lamp (illuminated push button), toggle (bat-handle toggle switch), flat (preset bar)
 class LookAndFeel73 : public juce::LookAndFeel_V4
 {
 public:
@@ -30,8 +32,16 @@ public:
                                bool highlighted, bool down) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown,
+                       int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox&) override;
 
-    static void drawKnobCap (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base,
-                             float angle, bool skirt);
     static void drawScrew (juce::Graphics&, juce::Point<float> c, float radius, float slotAngle);
+
+private:
+    static void drawSoftShadow (juce::Graphics&, juce::Rectangle<float> r, float strength);
+    static void drawKnurledSkirt (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, int ridges);
+    static void drawCap (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, bool glossy);
+    static void drawPointer (juce::Graphics&, juce::Point<float> c, float angle, float from, float to, float width);
+    static void drawToggle (juce::Graphics&, juce::Rectangle<float> r, bool up, bool highlighted);
+    static void drawLampButton (juce::Graphics&, juce::Rectangle<float> r, bool on, bool down, bool highlighted, juce::Colour lamp);
 };

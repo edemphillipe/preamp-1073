@@ -59,7 +59,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     PresetManager presets { apvts };
 
-    // Output peak levels for the panel meter (linear, per side).
+    // Output RMS levels for the VU meter (linear, per side; max since last read).
     std::atomic<float> meterL { 0.0f }, meterR { 0.0f };
 
 private:
