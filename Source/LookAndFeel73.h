@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 
 namespace Colours73
 {
@@ -40,7 +41,16 @@ public:
 
     static void drawScrew (juce::Graphics&, juce::Point<float> c, float radius, float slotAngle);
 
+    // Photo-real rendered assets (see tools/render). Knob strips hold one square frame per
+    // position; the knob fills kKnobFill of the frame width.
+    static constexpr float kKnobFill = 0.80f;
+    const juce::Image& getPanelImage() const { return panelImage; }
+
 private:
+    struct Strip { juce::Image image; int frames = 0; };
+    std::map<juce::String, Strip> strips;
+    juce::Image panelImage, faderImage, buttonOn, buttonOff;
+
     static void drawSoftShadow (juce::Graphics&, juce::Rectangle<float> r, float strength);
     static void drawKnurledSkirt (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, int ridges);
     static void drawCap (juce::Graphics&, juce::Rectangle<float> r, juce::Colour base, bool glossy);

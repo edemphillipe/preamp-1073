@@ -336,14 +336,16 @@ void Panel::setupSlider (RoundSlider& s, const String& style, double rotaryDegre
 void Panel::resized()
 {
     using namespace Layout;
-    gain.setBounds (square (Layout::gain, gainD + 14.0f));
-    highGain.setBounds (square (high, highD));
+    // rendered knobs fill 80% of their square, so the bounds are knob size / 0.8
+    auto knob = [] (Point<float> c, float d) { return square (c, d / LookAndFeel73::kKnobFill); };
+    gain.setBounds (knob (Layout::gain, gainD));
+    highGain.setBounds (knob (high, highD));
     // ring first, inner knob on top so it receives clicks in the middle
-    midFreq.setBounds (square (mid, ringD));
-    midGain.setBounds (square (mid, innerD));
-    lowFreq.setBounds (square (low, ringD));
-    lowGain.setBounds (square (low, innerD));
-    hpf.setBounds (square (Layout::hpf, hpfD));
+    midFreq.setBounds (knob (mid, ringD));
+    midGain.setBounds (knob (mid, ringD * 0.58f));
+    lowFreq.setBounds (knob (low, ringD));
+    lowGain.setBounds (knob (low, ringD * 0.58f));
+    hpf.setBounds (knob (Layout::hpf, hpfD));
     trim.setBounds (Layout::fader.getSmallestIntegerContainer());
 
     eqIn.setBounds (Rectangle<float> (64.0f, 30.0f).withCentre (Layout::eqIn).getSmallestIntegerContainer());
@@ -454,6 +456,14 @@ void Panel::paint (Graphics& g)
             }
     }
 
+    const bool rendered = lnf.getPanelImage().isValid();
+    if (rendered)
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImage (lnf.getPanelImage(), bounds, RectanglePlacement::stretchToFit);
+    }
+    else
+    {
     // --- frame: preset header + wooden end cheeks -----------------------------------------------
     g.setColour (Colour (0xff141618));
     g.fillRect (bounds);
@@ -490,6 +500,7 @@ void Panel::paint (Graphics& g)
     }
     for (auto pt : { Point<float> { 350, 182 }, Point<float> { 350, 716 } })
         LookAndFeel73::drawScrew (g, pt, 6.0f, 0.4f);
+    }   // vector fallback
 
     auto dark = [&] (const String& t, Rectangle<float> r, float size, Justification j = Justification::centred)
     {

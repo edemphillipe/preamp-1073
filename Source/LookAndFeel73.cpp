@@ -1,4 +1,5 @@
 #include "LookAndFeel73.h"
+#include "BinaryData.h"
 
 using namespace juce;
 
@@ -19,6 +20,23 @@ LookAndFeel73::LookAndFeel73()
     setColour (PopupMenu::textColourId, Colour (0xffe9e6dc));
     setColour (PopupMenu::highlightedBackgroundColourId, Colour (0xff8a1d22));
     setColour (PopupMenu::headerTextColourId, Colour (0xfff3c46b));
+
+    auto load = [] (const void* data, int size) { return ImageCache::getFromMemory (data, size); };
+    auto strip = [&] (const char* style, const void* data, int size)
+    {
+        Strip st; st.image = load (data, size);
+        if (st.image.isValid() && st.image.getWidth() > 0)
+            st.frames = st.image.getHeight() / st.image.getWidth();
+        strips[style] = st;
+    };
+    strip ("chicken", BinaryData::knob_gain_png, BinaryData::knob_gain_pngSize);
+    strip ("navy", BinaryData::knob_hpf_png, BinaryData::knob_hpf_pngSize);
+    strip ("silver", BinaryData::knob_silver_png, BinaryData::knob_silver_pngSize);
+    strip ("cream", BinaryData::knob_ring_png, BinaryData::knob_ring_pngSize);
+    panelImage = load (BinaryData::panel_png, BinaryData::panel_pngSize);
+    faderImage = load (BinaryData::fader_png, BinaryData::fader_pngSize);
+    buttonOn = load (BinaryData::button_on_png, BinaryData::button_on_pngSize);
+    buttonOff = load (BinaryData::button_off_png, BinaryData::button_off_pngSize);
 }
 
 //==============================================================================
@@ -124,6 +142,20 @@ void LookAndFeel73::drawRotarySlider (Graphics& g, int x, int y, int w, int h, f
                                       float startAngle, float endAngle, Slider& s)
 {
     const auto style = s.getProperties()["style"].toString();
+
+    // rendered film-strip, if we have one for this style
+    if (auto it = strips.find (style); it != strips.end() && it->second.frames > 0)
+    {
+        const auto& st = it->second;
+        const int frame = jlimit (0, st.frames - 1, roundToInt (pos * (float) (st.frames - 1)));
+        const int fw = st.image.getWidth();
+        const auto dst = Rectangle<float> ((float) x, (float) y, (float) w, (float) h)
+                             .withSizeKeepingCentre ((float) jmin (w, h), (float) jmin (w, h));
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImage (st.image, dst.getX(), dst.getY(), dst.getWidth(), dst.getHeight(), 0, frame * fw, fw, fw);
+        return;
+    }
+
     const float angle = startAngle + pos * (endAngle - startAngle);
     auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
     r = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight()), jmin (r.getWidth(), r.getHeight()));
@@ -307,6 +339,15 @@ void LookAndFeel73::drawLinearSlider (Graphics& g, int x, int y, int w, int h, f
     g.setColour (Colours::white.withAlpha (0.45f));
     g.drawRoundedRectangle (slot.translated (0.6f, 0.8f), 3.0f, 0.6f);
 
+    if (faderImage.isValid())
+    {
+        // rendered cap: 2 units across the frame, cap is 1.6 units wide
+        const float size = 64.0f / 0.8f;
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImage (faderImage, Rectangle<float> (size, size).withCentre ({ cx, pos }), RectanglePlacement::centred);
+        return;
+    }
+
     auto capR = Rectangle<float> (jmin (64.0f, bounds.getWidth()), 64.0f).withCentre ({ cx, pos });
     Path cp; cp.addRoundedRectangle (capR, 4.0f);
     DropShadow (Colours::black.withAlpha (0.65f), 10, { 0, 5 }).drawForPath (g, cp);
@@ -461,7 +502,20 @@ void LookAndFeel73::drawButtonBackground (Graphics& g, Button& b, const Colour&,
 
     if (style == "creamButton")
     {
-        drawCreamButton (g, r, b.getToggleState(), down, highlighted);
+        const auto& img = b.getToggleState() ? buttonOn : buttonOff;
+        if (img.isValid())
+        {
+            g.setImageResamplingQuality (Graphics::highResamplingQuality);
+            g.drawImage (img, r.withSizeKeepingCentre (r.getWidth() * 1.12f, r.getWidth() * 0.56f),
+                         RectanglePlacement::centred);
+            if (highlighted)
+            {
+                g.setColour (Colours::white.withAlpha (0.06f));
+                g.fillRoundedRectangle (r.reduced (4.0f), 2.0f);
+            }
+        }
+        else
+            drawCreamButton (g, r, b.getToggleState(), down, highlighted);
         return;
     }
 

@@ -13,7 +13,7 @@ public:
     bool hitTest (int x, int y) override
     {
         const auto c = getLocalBounds().toFloat().getCentre();
-        const float r = (float) juce::jmin (getWidth(), getHeight()) * 0.5f;
+        const float r = (float) juce::jmin (getWidth(), getHeight()) * 0.4f;   // rendered knob fills 80%
         return c.getDistanceFrom ({ (float) x, (float) y }) <= r;
     }
 };

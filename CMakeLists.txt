@@ -51,6 +51,12 @@ target_sources(Ruby73 PRIVATE
     Source/LookAndFeel73.cpp
     Source/PresetManager.cpp)
 
+# Photo-real UI images rendered with Blender (tools/render/render_assets.py)
+juce_add_binary_data(Ruby73Assets SOURCES
+    assets/knob_gain.png assets/knob_hpf.png assets/knob_silver.png assets/knob_ring.png
+    assets/panel.png assets/fader.png assets/button_on.png assets/button_off.png)
+set_target_properties(Ruby73Assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 target_include_directories(Ruby73 PRIVATE Source)
 
 target_compile_definitions(Ruby73 PUBLIC
@@ -63,6 +69,7 @@ target_link_libraries(Ruby73
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp
+        Ruby73Assets
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -79,5 +86,5 @@ if(RUBY73_TOOLS)
         Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/LookAndFeel73.cpp Source/PresetManager.cpp)
     target_include_directories(Ruby73Snapshot PRIVATE Source)
     target_compile_definitions(Ruby73Snapshot PRIVATE JucePlugin_Name="Ruby 73" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    target_link_libraries(Ruby73Snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    target_link_libraries(Ruby73Snapshot PRIVATE Ruby73Assets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
