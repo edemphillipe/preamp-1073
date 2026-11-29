@@ -1,0 +1,97 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "LookAndFeel73.h"
+
+// Knob that only reacts to clicks inside its circle, so a small knob can sit
+// on top of a bigger ring (concentric controls, like the hardware).
+class RoundSlider : public juce::Slider
+{
+public:
+    RoundSlider() { setSliderStyle (RotaryHorizontalVerticalDrag); setTextBoxStyle (NoTextBox, false, 0, 0); }
+
+    bool hitTest (int x, int y) override
+    {
+        const auto c = getLocalBounds().toFloat().getCentre();
+        const float r = (float) juce::jmin (getWidth(), getHeight()) * 0.5f;
+        return c.getDistanceFrom ({ (float) x, (float) y }) <= r;
+    }
+};
+
+class LevelMeter : public juce::Component, private juce::Timer
+{
+public:
+    explicit LevelMeter (Ruby73Processor& p) : proc (p) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+    Ruby73Processor& proc;
+    float levelL = -60.0f, levelR = -60.0f;  // dB
+};
+
+// Preset bar: choose / step through / save / delete presets
+class PresetBar : public juce::Component, private juce::Timer
+{
+public:
+    explicit PresetBar (PresetManager&);
+    void resized() override;
+
+private:
+    void timerCallback() override;
+    void refreshList();
+    void step (int delta);
+    void choose (int itemId);
+    void askSave();
+    void askDelete();
+
+    PresetManager& presets;
+    juce::ComboBox box;
+    juce::TextButton prev { "<" }, next { ">" }, save { "SALVAR" }, del { "APAGAR" };
+    juce::StringArray userNames;
+    juce::String shownName;
+    std::unique_ptr<juce::AlertWindow> dialog;
+
+    static constexpr int userIdOffset = 1000;
+};
+
+// Everything is laid out on a fixed-size panel which the editor scales.
+class Panel : public juce::Component
+{
+public:
+    static constexpr int baseWidth = 360, baseHeight = 820;
+
+    explicit Panel (Ruby73Processor&);
+    ~Panel() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    void setupSlider (RoundSlider&, const juce::String& style, double rotaryDegrees);
+    void drawScale (juce::Graphics&, juce::Point<float> centre, float radius, const juce::StringArray& labels,
+                    double rotaryDegrees, juce::Colour colour, float fontSize, int firstIndex = 0, int totalSteps = -1);
+
+    Ruby73Processor& proc;
+    LookAndFeel73 lnf;
+
+    RoundSlider gain, trim, hpf, lowFreq, lowGain, midFreq, midGain, highGain;
+    juce::TextButton eqIn { "EQ" }, phase { "PHASE" }, impedance { "IMP" };
+    LevelMeter meter;
+    PresetBar presetBar;
+
+    std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;
+    std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
+};
+
+class Ruby73Editor : public juce::AudioProcessorEditor
+{
+public:
+    explicit Ruby73Editor (Ruby73Processor&);
+    void resized() override;
+
+private:
+    Panel panel;
+};

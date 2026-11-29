@@ -1,0 +1,74 @@
+name: Build macOS (AU + VST3, Universal)
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed only to attach the zip to a Release when a v* tag is pushed
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Universal: arm64 + x86_64)
+        run: |
+          cmake -B build -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+
+      - name: Build
+        run: |
+          cmake --build build --config Release --target Ruby73_AU Ruby73_VST3 -- -quiet
+
+      - name: DSP tests
+        run: |
+          c++ -std=c++17 -O2 -I Source tests/dsp_tests.cpp -o dsp_tests
+          ./dsp_tests
+
+      - name: Sign (ad-hoc) and check architectures
+        run: |
+          ART="build/Ruby73_artefacts/Release"
+          for b in "$ART/AU/Ruby 73.component" "$ART/VST3/Ruby 73.vst3"; do
+            codesign --force --deep --sign - "$b"
+            echo "$b:"; lipo -archs "$b/Contents/MacOS/Ruby 73"
+            lipo -archs "$b/Contents/MacOS/Ruby 73" | grep -q arm64
+            lipo -archs "$b/Contents/MacOS/Ruby 73" | grep -q x86_64
+          done
+
+      - name: Validate Audio Unit (auval, same test Logic runs)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/Ruby73_artefacts/Release/AU/Ruby 73.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -a | grep -i "Edem" || true
+          auval -strict -v aufx Rb73 Edem
+
+      - name: Package
+        run: |
+          PKG="Ruby73-macOS"
+          mkdir -p "$PKG"
+          cp -R "build/Ruby73_artefacts/Release/AU/Ruby 73.component" "$PKG/"
+          cp -R "build/Ruby73_artefacts/Release/VST3/Ruby 73.vst3" "$PKG/"
+          cp "packaging/Instalar Ruby 73.command" "$PKG/"
+          cp "packaging/LEIA-ME.txt" "$PKG/"
+          chmod +x "$PKG/Instalar Ruby 73.command"
+          ditto -c -k --sequesterRsrc --keepParent "$PKG" Ruby73-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruby73-macOS
+          path: Ruby73-macOS.zip
+
+      - name: Attach to Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Ruby73-macOS.zip
