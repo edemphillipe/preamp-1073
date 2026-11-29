@@ -33,8 +33,9 @@ Dicas: duplo clique num knob de EQ ou no OUTPUT volta para 0 dB. Arraste para ci
 - Processamento interno em 4x oversampling para não gerar aliasing na saturação.
 - Em estéreo os dois lados usam as mesmas regulagens (linkados), cada um com seu próprio processamento.
 
-Em -18 dBFS (nível típico de gravação) a distorção é baixa (~0,2%), em 0 dBFS fica ~1,5% e em MIC 70–80
-o som "esquenta" de verdade.
+Calibrado pelas especificações publicadas do 1073 (0 dBFS = +18 dBu): distorção de 0,065% a +20 dBu
+(especificação: < 0,07%), saturação perto de +26 dBu, resposta dentro de ±0,5 dB de 20 Hz a 20 kHz.
+Para "sujar" como no hardware, suba o GAIN e abaixe o OUTPUT. Veja [docs/medicoes.md](docs/medicoes.md).
 
 ## Presets
 

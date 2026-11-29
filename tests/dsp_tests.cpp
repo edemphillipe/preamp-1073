@@ -59,18 +59,19 @@ static Settings defaults()
 
 int main()
 {
-    // --- unity gain / THD at different levels --------------------------------------
-    for (double lvl : { -18.0, -6.0, 0.0, 6.0 })
+    // --- THD against the published spec (0 dBFS = +18 dBu) ------------------------
+    for (double lvl : { -18.0, -6.0, 0.0, 2.0, 8.0 })
     {
-        auto r = runSine (defaults(), 1000.0, dbToGain (lvl));
-        std::printf ("MIC 50, 1 kHz @ %+5.1f dBFS: gain %+6.2f dB, THD %.3f %%\n", lvl, r.fundDb, r.thdPct);
+        Settings s = defaults(); decodeGain (2, s.gainDb, s.color);  // LINE 0
+        auto r = runSine (s, 1000.0, dbToGain (lvl));
+        std::printf ("LINE 0, 1 kHz @ %+5.1f dBFS: gain %+6.2f dB, THD %.3f %%\n", lvl, r.fundDb, r.thdPct);
     }
     {
-        auto r = runSine (defaults(), 1000.0, dbToGain (-18));
-        check (std::abs (r.fundDb) < 0.5, "MIC 50 is ~unity at -18 dBFS");
-        check (r.thdPct < 0.25, "low THD at nominal level");
-        auto r0 = runSine (defaults(), 1000.0, 1.0);
-        check (r0.thdPct > 0.3 && r0.thdPct < 5.0, "audible but moderate THD at 0 dBFS");
+        Settings s = defaults(); decodeGain (2, s.gainDb, s.color);
+        check (std::abs (runSine (defaults(), 1000.0, dbToGain (-18)).fundDb) < 0.1, "MIC 50 is unity gain");
+        check (runSine (s, 1000.0, dbToGain (2)).thdPct < 0.08, "THD < 0.07-0.08% at +20 dBu (spec)");
+        const double clip = runSine (s, 1000.0, dbToGain (8)).thdPct;
+        check (clip > 1.0 && clip < 8.0, "saturates around the +26 dBu maximum output");
     }
 
     // More gain = more colour
@@ -80,14 +81,14 @@ int main()
         auto ra = runSine (a, 1000.0, dbToGain (-30));
         auto rb = runSine (b, 1000.0, dbToGain (-30));
         std::printf ("MIC 20 THD %.3f %%, MIC 80 THD %.3f %%  (input -30 dBFS, trim compensated)\n", ra.thdPct, rb.thdPct);
-        check (rb.thdPct > ra.thdPct * 3, "MIC 80 is much more saturated than MIC 20");
+        check (rb.thdPct > ra.thdPct * 2, "MIC 80 is much more saturated than MIC 20");
     }
 
     // Low frequencies saturate more (transformer)
     {
-        auto lo = runSine (defaults(), 50.0, 1.0);
-        auto mid = runSine (defaults(), 1000.0, 1.0);
-        std::printf ("THD @0 dBFS: 50 Hz %.3f %%, 1 kHz %.3f %%\n", lo.thdPct, mid.thdPct);
+        auto lo = runSine (defaults(), 40.0, dbToGain (2));
+        auto mid = runSine (defaults(), 1000.0, dbToGain (2));
+        std::printf ("THD @+2 dBFS: 40 Hz %.3f %%, 1 kHz %.3f %%\n", lo.thdPct, mid.thdPct);
         check (lo.thdPct > mid.thdPct, "transformer adds more distortion in the lows");
     }
 
@@ -131,7 +132,7 @@ int main()
         for (double f : { 20.0, 50.0, 100.0, 1000.0, 5000.0, 10000.0, 20000.0 })
             mx = std::max (mx, std::abs (resp (defaults(), f)));
         std::printf ("Flat setting: max deviation 20 Hz-20 kHz %.2f dB\n", mx);
-        check (mx < 1.5, "near-flat response with EQ at zero");
+        check (mx < 0.5, "within +/-0.5 dB 20 Hz-20 kHz (spec) response with EQ at zero");
     }
 
     std::printf ("\n%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);

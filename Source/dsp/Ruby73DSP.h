@@ -22,6 +22,14 @@ constexpr double kPi = 3.14159265358979323846;
 
 inline double dbToGain (double db) { return std::pow (10.0, db / 20.0); }
 
+// Calibration (see docs/medicoes.md). Assumes 0 dBFS = +18 dBu, so the published
+// +20 dBu test level is +2 dBFS and the +26 dBu maximum output is +8 dBFS.
+constexpr double kBaseDrive = 0.33;     // mic/line amp, 1 / clip level
+constexpr double kOutputDrive = 0.25;   // output amp
+constexpr double kInXfmrDrive = 0.10;   // input transformer core
+constexpr double kOutXfmrDrive = 0.09;  // output transformer core
+
+
 //==============================================================================
 // Biquad (Transposed Direct Form II), RBJ cookbook designs.
 struct BiquadCoeffs
@@ -108,14 +116,21 @@ struct Biquad
 //==============================================================================
 // Nonlinear building blocks
 
-// Single-ended class A stage: asymmetric soft clipper (rich in 2nd harmonic at
-// moderate levels, 3rd and above when pushed). Unity slope at the origin so the
-// small-signal gain is not affected. 'bias' sets asymmetry.
-inline double classA (double x, double drive, double bias) noexcept
+// Single-ended class A amplifier stage. Practically linear at normal levels and
+// runs into its supply rails with a smooth knee when pushed (like the discrete
+// amps in the original, which clip at about +26 dBu). The rails are asymmetric,
+// as in a single-ended class A stage, so the harmonics are mostly 2nd + 3rd.
+// 'drive' = 1 / clip level (the input level where the stage saturates).
+// Unity slope at the origin so the small-signal gain is not affected.
+inline double classA (double x, double drive) noexcept
 {
-    const double tb = std::tanh (bias);
-    const double norm = 1.0 - tb * tb;               // slope of tanh at 'bias'
-    return (std::tanh (x * drive + bias) - tb) / (norm * drive);
+    constexpr double knee = 8.0;     // higher = harder knee
+    constexpr double negRail = 0.8;  // negative side clips earlier (asymmetry)
+    constexpr double even = 0.0015;  // small residual 2nd harmonic at all levels
+    const double u = x * drive;
+    const double r = u >= 0.0 ? u : u / negRail;
+    const double y = u / std::pow (1.0 + std::pow (std::abs (r), knee), 1.0 / knee);
+    return (y + even * y * y) / drive;
 }
 
 // Transformer core saturation: the low band (where core flux is highest)
@@ -139,7 +154,7 @@ struct Transformer
         const double high = x - low;
         const double l = low * drive;
         // soft symmetric saturation with a touch of even-order (hysteresis-like) asymmetry
-        const double sat = (l / std::sqrt (1.0 + l * l)) + 0.04 * (l * l) / (1.0 + l * l);
+        const double sat = (l / std::sqrt (1.0 + l * l)) + 0.03 * (l * l) / (1.0 + l * l);
         return high + sat / drive;
     }
 
@@ -176,8 +191,8 @@ class Channel
 public:
     void prepare (double fs)
     {
-        inXfmr.setup (fs, 140.0, 0.55);
-        outXfmr.setup (fs, 90.0, 0.42);
+        inXfmr.setup (fs, 140.0, kInXfmrDrive);
+        outXfmr.setup (fs, 90.0, kOutXfmrDrive);
         reset();
     }
 
@@ -198,9 +213,8 @@ public:
         x = inXfmr.process (x);
         x = imp.process (c.impedance, x);
 
-        // Class A gain stages: two stages for a richer, more "stacked" harmonic profile
-        x = classA (x, drive, 0.20);
-        x = classA (x, drive * 0.55, -0.12);
+        // Class A mic/line amplifier
+        x = classA (x, drive);
         x = dc1.process (c.dcBlock, x);
 
         // 18 dB/oct high-pass
@@ -218,7 +232,7 @@ public:
         }
 
         // Class A output amplifier + output transformer
-        x = classA (x, 0.05, 0.22);
+        x = classA (x, kOutputDrive);
         x = outXfmr.process (x);
         x = dc2.process (c.dcBlock, x);
         x = outLp.process (c.outLp, x);   // gentle transformer HF roll-off
@@ -258,11 +272,11 @@ inline SharedCoeffs makeCoeffs (const Settings& s, double fs)
     c.high = BiquadCoeffs::highShelf (fs, 12000.0, 0.6, s.highDb);
 
     // Input impedance: 300 ohm (LO) is slightly darker/thicker, 1200 ohm (HI) a bit more open.
-    c.impedance = s.impedanceHigh ? BiquadCoeffs::highShelf (fs, 9000.0, 0.5, 0.6)
+    c.impedance = s.impedanceHigh ? BiquadCoeffs::highShelf (fs, 9000.0, 0.5, 0.3)
                                   : BiquadCoeffs::highShelf (fs, 6000.0, 0.5, -1.2);
 
-    c.dcBlock = BiquadCoeffs::highPass1 (fs, 6.0);
-    c.outLp = BiquadCoeffs::lowPass1 (fs, std::min (32000.0, fs * 0.45));
+    c.dcBlock = BiquadCoeffs::highPass1 (fs, 3.0);
+    c.outLp = BiquadCoeffs::lowPass1 (fs, std::min (60000.0, fs * 0.45));
     return c;
 }
 
@@ -296,22 +310,17 @@ inline void decodeGain (int index, double& gainDb, double& color)
     if (g.mic)
     {
         gainDb = g.value - 50.0;
-        color = 0.9 + (g.value - 20.0) / 60.0 * 1.6;  // 0.9 .. 2.5
+        color = 1.0 + (g.value - 20.0) / 60.0 * 0.5;  // 1.0 .. 1.5 (less headroom with all stages in)
     }
     else
     {
         gainDb = g.value;
-        color = 0.6;
+        color = 1.0;
     }
 }
 
 inline constexpr std::array<double, 5> kHpfHz { 0.0, 50.0, 80.0, 160.0, 300.0 };
 inline constexpr std::array<double, 5> kLowHz { 0.0, 35.0, 60.0, 110.0, 220.0 };
 inline constexpr std::array<double, 6> kMidHz { 360.0, 700.0, 1600.0, 3200.0, 4800.0, 7200.0 };
-
-// Base drive of the class A stages for color == 1. Calibrated so that a 0 dBFS
-// sine through the default setting (MIC 50) gives roughly 1.4% THD,
-// and about 0.17% at a typical -18 dBFS recording level.
-constexpr double kBaseDrive = 0.09;
 
 } // namespace ruby73
