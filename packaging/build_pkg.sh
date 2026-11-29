@@ -13,8 +13,21 @@ make_component () {   # $1 = bundle path, $2 = id suffix, $3 = install location
     mkdir -p "$root"
     cp -R "$bundle" "$root/"
     # never let Installer "relocate" the plug-in to an old copy somewhere else
-    pkgbuild --analyze --root "$root" "$WORK/$2.plist"
-    /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$WORK/$2.plist"
+    cat > "$WORK/$2.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+    <dict>
+        <key>BundleHasStrictIdentifier</key><true/>
+        <key>BundleIsRelocatable</key><false/>
+        <key>BundleIsVersionChecked</key><false/>
+        <key>BundleOverwriteAction</key><string>upgrade</string>
+        <key>RootRelativeBundlePath</key><string>$(basename "$bundle")</string>
+    </dict>
+</array>
+</plist>
+PLIST
     pkgbuild --root "$root" --component-plist "$WORK/$2.plist" \
              --identifier "$id" --version "$VERSION" \
              --install-location "$loc" --scripts "$HERE/scripts" \
